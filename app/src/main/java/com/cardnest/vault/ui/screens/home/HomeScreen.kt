@@ -34,10 +34,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,7 +68,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +83,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cardnest.vault.domain.model.BankGroupSummary
 import com.cardnest.vault.domain.model.CreditCard
+import com.cardnest.vault.domain.model.EmiReminder
 import com.cardnest.vault.ui.components.CreditCardPreview
 import com.cardnest.vault.ui.components.Formatters
 import com.cardnest.vault.ui.components.UtilizationBar
@@ -101,6 +107,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var emiToResetAll by remember { mutableStateOf<EmiReminder?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -286,7 +293,8 @@ fun HomeScreen(
                             totalMonthlyEmi = state.totalMonthlyEmi,
                             onCardClick = onCardClick,
                             onMarkPaid = { item -> viewModel.markEmiPaid(item.emi) },
-                            onRevertUnpaid = { item -> viewModel.revertEmiUnpaid(item.emi.id) }
+                            onRevertUnpaid = { item -> viewModel.revertEmiUnpaid(item.emi.id) },
+                            onResetAllUnpaid = { item -> emiToResetAll = item.emi }
                         )
                     }
                 }
@@ -417,6 +425,39 @@ fun HomeScreen(
             }
         }
     }
+
+    emiToResetAll?.let { emi ->
+        AlertDialog(
+            onDismissRequest = { emiToResetAll = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.RestartAlt,
+                    contentDescription = null,
+                    tint = UtilizationAmber
+                )
+            },
+            title = { Text("Mark EMI Completely Unpaid?") },
+            text = {
+                Text(
+                    "Reset \"${emi.name}\" back to 0/${emi.effectiveTotalMonths} EMIs paid and clear all logged payment history for this EMI?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.resetEmiCompletelyUnpaid(emi)
+                        emiToResetAll = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UtilizationAmber)
+                ) {
+                    Text("Mark All Unpaid")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { emiToResetAll = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -489,7 +530,8 @@ private fun UpcomingCardEmisWidget(
     totalMonthlyEmi: Double,
     onCardClick: (Long) -> Unit,
     onMarkPaid: (DashboardEmiItem) -> Unit,
-    onRevertUnpaid: (DashboardEmiItem) -> Unit
+    onRevertUnpaid: (DashboardEmiItem) -> Unit,
+    onResetAllUnpaid: (DashboardEmiItem) -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -529,55 +571,91 @@ private fun UpcomingCardEmisWidget(
 
             emis.forEachIndexed { index, item ->
                 val isUrgent = !item.emi.isPaidForCurrentMonth && item.daysUntilDue <= 3L
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onCardClick(item.parentCard.id) }
                         .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${item.emi.name} • ${Formatters.currency(item.emi.monthlyAmount)}/mo",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${item.parentCard.nickname} (••${item.parentCard.lastFour}) • ${item.emi.effectivePaidMonths}/${item.emi.effectiveTotalMonths} paid • Left ${Formatters.currency(item.totalRemainingPayable)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (item.emi.firstEmiDate != null) {
+                        val endText = item.emi.endDate?.let { " • Ends ${Formatters.shortDate(it)}" }.orEmpty()
                         Text(
-                            text = "${item.emi.name} • ${Formatters.currency(item.emi.monthlyAmount)}/mo",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${item.parentCard.nickname} (••${item.parentCard.lastFour}) • ${item.emi.remainingMonths} mo left (${Formatters.currency(item.totalRemainingPayable)})",
+                            text = "1st EMI: ${Formatters.shortDate(item.emi.firstEmiDate)}$endText",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = if (item.emi.isPaidForCurrentMonth) {
-                                "Paid for this month • Next: ${Formatters.shortDate(item.emi.nextDueDate)}"
-                            } else {
-                                "${Formatters.dueStatusText(item.daysUntilDue)} (${Formatters.shortDate(item.emi.nextDueDate)})"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = when {
-                                item.emi.isPaidForCurrentMonth -> EmeraldPrimary
-                                isUrgent -> UtilizationAmber
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            fontWeight = if (isUrgent || item.emi.isPaidForCurrentMonth) FontWeight.Medium else FontWeight.Normal
-                        )
                     }
-                    if (!item.emi.isCompleted && !item.emi.isPaidForCurrentMonth) {
-                        FilledTonalButton(
-                            onClick = { onMarkPaid(item) },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Paid", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (item.emi.isPaidForCurrentMonth) {
+                            "Paid for this month • Next: ${Formatters.shortDate(item.emi.nextDueDate)}"
+                        } else {
+                            "${Formatters.dueStatusText(item.daysUntilDue)} (${Formatters.shortDate(item.emi.nextDueDate)})"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when {
+                            item.emi.isPaidForCurrentMonth -> EmeraldPrimary
+                            isUrgent -> UtilizationAmber
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = if (isUrgent || item.emi.isPaidForCurrentMonth) FontWeight.Medium else FontWeight.Normal
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (item.emi.hasAnyPaid) {
+                            TextButton(
+                                onClick = { onRevertUnpaid(item) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("-1")
+                            }
+                            TextButton(
+                                onClick = { onResetAllUnpaid(item) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                colors = ButtonDefaults.textButtonColors(contentColor = UtilizationAmber)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RestartAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("All Unpaid")
+                            }
                         }
-                    } else if (item.emi.isPaidForCurrentMonth) {
-                        TextButton(onClick = { onRevertUnpaid(item) }) {
-                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text("Unpaid")
+                        if (!item.emi.isCompleted && !item.emi.isPaidForCurrentMonth) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            FilledTonalButton(
+                                onClick = { onMarkPaid(item) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Paid", style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
                 }

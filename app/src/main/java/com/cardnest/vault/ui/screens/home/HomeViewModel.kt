@@ -233,7 +233,27 @@ class HomeViewModel(
     fun revertEmiUnpaid(emiId: Long) {
         viewModelScope.launch {
             repository.revertEmiUnpaid(emiId)
-            _events.emit(HomeSnackbarEvent.Message("EMI reverted to unpaid"))
+            _events.emit(HomeSnackbarEvent.Message("EMI reverted 1 month to unpaid"))
+        }
+    }
+
+    fun resetEmiCompletelyUnpaid(emi: EmiReminder) {
+        viewModelScope.launch {
+            repository.resetEmiCompletelyUnpaid(emi.id)
+            _events.emit(
+                HomeSnackbarEvent.Message("${emi.name} marked completely unpaid (0/${emi.effectiveTotalMonths} paid)")
+            )
+        }
+    }
+
+    fun markBillCompletelyUnpaid(cardId: Long, dueDate: java.time.LocalDate, billedBalance: Double) {
+        viewModelScope.launch {
+            val restored = repository.markBillCompletelyUnpaid(cardId, dueDate, billedBalance)
+            if (restored != null) {
+                _events.emit(
+                    HomeSnackbarEvent.Message("${restored.nickname} marked completely unpaid • Due ${restored.nextDueDate}")
+                )
+            }
         }
     }
 

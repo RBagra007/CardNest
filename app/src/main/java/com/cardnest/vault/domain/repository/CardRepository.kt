@@ -21,6 +21,7 @@ interface CardRepository {
     suspend fun updateRewardPoints(cardId: Long, points: Long)
     suspend fun markBillPaidAndAdvanceCycle(cardId: Long): CreditCard?
     suspend fun revertBillToUnpaid(cardId: Long): CreditCard?
+    suspend fun markBillCompletelyUnpaid(cardId: Long, dueDate: java.time.LocalDate, billedBalance: Double): CreditCard?
 
     fun observeEmisForCard(cardId: Long): Flow<List<EmiReminder>>
     fun observeAllActiveEmis(): Flow<List<EmiReminder>>
@@ -30,6 +31,7 @@ interface CardRepository {
     suspend fun deleteEmi(emiId: Long)
     suspend fun markEmiPaid(emiId: Long)
     suspend fun revertEmiUnpaid(emiId: Long)
+    suspend fun resetEmiCompletelyUnpaid(emiId: Long)
 
     // Saved Banks & Card Variants master list
     suspend fun ensureDefaultBanksSeeded()
@@ -47,6 +49,7 @@ interface CardRepository {
     suspend fun deleteLoan(loanId: Long)
     suspend fun markLoanEmiPaid(loanId: Long)
     suspend fun revertLoanEmiUnpaid(loanId: Long)
+    suspend fun resetLoanCompletelyUnpaid(loanId: Long)
 
     // Payment History Log
     fun observePaymentHistory(): Flow<List<PaymentRecord>>

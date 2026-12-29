@@ -36,7 +36,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         LoanEntity::class,
         PaymentHistoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class CardNestDatabase : RoomDatabase() {
@@ -151,6 +151,24 @@ abstract class CardNestDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN principal_amount REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN interest_rate_percent REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN processing_fee REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN first_emi_epoch_day INTEGER")
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN total_months INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN paid_months INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE emi_reminders SET total_months = MAX(1, remaining_months)")
+
+                db.execSQL("ALTER TABLE loans ADD COLUMN processing_fee REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE loans ADD COLUMN first_emi_epoch_day INTEGER")
+                db.execSQL("ALTER TABLE loans ADD COLUMN paid_months INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE loans SET paid_months = MAX(0, total_months - remaining_months)")
+            }
+        }
+
         @Volatile
         private var instance: CardNestDatabase? = null
 
@@ -192,7 +210,7 @@ abstract class CardNestDatabase : RoomDatabase() {
                     DATABASE_NAME
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
             } finally {

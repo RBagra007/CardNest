@@ -169,6 +169,21 @@ class CardRepositoryImpl(
         return cardDao.getCardById(cardId)?.toDomain()
     }
 
+    override suspend fun markBillCompletelyUnpaid(
+        cardId: Long,
+        dueDate: LocalDate,
+        billedBalance: Double
+    ): CreditCard? {
+        cardDao.getCardById(cardId) ?: return null
+        cardDao.revertBillToUnpaid(
+            cardId = cardId,
+            restoredDueEpochDay = dueDate.toEpochDay(),
+            restoredBilledBalance = billedBalance.coerceAtLeast(0.0)
+        )
+        historyDao.deleteAllForRef(PaymentItemType.BILL.name, cardId)
+        return cardDao.getCardById(cardId)?.toDomain()
+    }
+
     override fun observeEmisForCard(cardId: Long): Flow<List<EmiReminder>> {
         return emiDao.observeEmisForCard(cardId).map { list -> list.map { it.toDomain() } }
     }
@@ -197,6 +212,7 @@ class CardRepositoryImpl(
 
     override suspend fun deleteEmi(emiId: Long) {
         emiDao.deleteEmiById(emiId)
+        historyDao.deleteAllForRef(PaymentItemType.EMI.name, emiId)
     }
 
     override suspend fun markEmiPaid(emiId: Long) {
@@ -221,6 +237,11 @@ class CardRepositoryImpl(
     override suspend fun revertEmiUnpaid(emiId: Long) {
         emiDao.revertEmiUnpaid(emiId)
         historyDao.deleteLatestForRef(PaymentItemType.EMI.name, emiId)
+    }
+
+    override suspend fun resetEmiCompletelyUnpaid(emiId: Long) {
+        emiDao.resetEmiCompletelyUnpaid(emiId)
+        historyDao.deleteAllForRef(PaymentItemType.EMI.name, emiId)
     }
 
     // ---- Saved Banks & Card Variants Master List ----
@@ -473,6 +494,11 @@ class CardRepositoryImpl(
         historyDao.deleteLatestForRef(PaymentItemType.LOAN.name, loanId)
     }
 
+    override suspend fun resetLoanCompletelyUnpaid(loanId: Long) {
+        loanDao.resetLoanCompletelyUnpaid(loanId)
+        historyDao.deleteAllForRef(PaymentItemType.LOAN.name, loanId)
+    }
+
     // ---- Payment History ----
 
     override fun observePaymentHistory(): Flow<List<PaymentRecord>> {
@@ -653,20 +679,39 @@ class CardRepositoryImpl(
         cardId = cardId,
         name = name,
         monthlyAmount = monthlyAmount,
+        principalAmount = principalAmount,
+        interestRatePercent = interestRatePercent,
+        processingFee = processingFee,
+        firstEmiDate = firstEmiEpochDay?.let { LocalDate.ofEpochDay(it) },
         dueDay = dueDay,
-        remainingMonths = remainingMonths,
-        lastPaidYearMonth = lastPaidYearMonth
+        totalMonths = maxOf(1, totalMonths, paidMonths + remainingMonths),
+        paidMonths = paidMonths.coerceAtLeast(0),
+        remainingMonths = remainingMonths.coerceAtLeast(0),
+        lastPaidYearMonth = lastPaidYearMonth,
+        notes = notes
     )
 
-    private fun EmiReminder.toEntity(): EmiReminderEntity = EmiReminderEntity(
-        id = id,
-        cardId = cardId,
-        name = name.trim(),
-        monthlyAmount = monthlyAmount.coerceAtLeast(0.0),
-        dueDay = dueDay.coerceIn(1, 31),
-        remainingMonths = remainingMonths.coerceAtLeast(0),
-        lastPaidYearMonth = lastPaidYearMonth
-    )
+    private fun EmiReminder.toEntity(): EmiReminderEntity {
+        val safeTotal = maxOf(1, totalMonths, paidMonths + remainingMonths)
+        val safePaid = paidMonths.coerceIn(0, safeTotal)
+        val safeRemaining = remainingMonths.coerceIn(0, safeTotal)
+        return EmiReminderEntity(
+            id = id,
+            cardId = cardId,
+            name = name.trim(),
+            monthlyAmount = monthlyAmount.coerceAtLeast(0.0),
+            principalAmount = principalAmount.coerceAtLeast(0.0),
+            interestRatePercent = interestRatePercent.coerceAtLeast(0.0),
+            processingFee = processingFee.coerceAtLeast(0.0),
+            firstEmiEpochDay = firstEmiDate?.toEpochDay(),
+            dueDay = (firstEmiDate?.dayOfMonth ?: dueDay).coerceIn(1, 31),
+            totalMonths = safeTotal,
+            paidMonths = safePaid,
+            remainingMonths = safeRemaining,
+            lastPaidYearMonth = lastPaidYearMonth,
+            notes = notes.trim()
+        )
+    }
 
     private fun LoanEntity.toDomain(): Loan = Loan(
         id = id,
@@ -676,29 +721,40 @@ class CardRepositoryImpl(
         linkedCardId = linkedCardId,
         principalAmount = principalAmount,
         interestRatePercent = interestRatePercent,
+        processingFee = processingFee,
         monthlyEmi = monthlyEmi,
+        firstEmiDate = firstEmiEpochDay?.let { LocalDate.ofEpochDay(it) },
         dueDay = dueDay,
-        totalMonths = totalMonths,
-        remainingMonths = remainingMonths,
+        totalMonths = maxOf(1, totalMonths, paidMonths + remainingMonths),
+        paidMonths = paidMonths.coerceAtLeast(0),
+        remainingMonths = remainingMonths.coerceAtLeast(0),
         outstandingBalance = outstandingBalance,
         lastPaidYearMonth = lastPaidYearMonth,
         notes = notes
     )
 
-    private fun Loan.toEntity(): LoanEntity = LoanEntity(
-        id = id,
-        name = name.trim(),
-        lenderName = lenderName.trim(),
-        loanType = loanType.name,
-        linkedCardId = linkedCardId,
-        principalAmount = principalAmount.coerceAtLeast(0.0),
-        interestRatePercent = interestRatePercent.coerceAtLeast(0.0),
-        monthlyEmi = monthlyEmi.coerceAtLeast(0.0),
-        dueDay = dueDay.coerceIn(1, 31),
-        totalMonths = totalMonths.coerceAtLeast(1),
-        remainingMonths = remainingMonths.coerceIn(0, totalMonths.coerceAtLeast(1)),
-        outstandingBalance = outstandingBalance.coerceAtLeast(0.0),
-        lastPaidYearMonth = lastPaidYearMonth,
-        notes = notes.trim()
-    )
+    private fun Loan.toEntity(): LoanEntity {
+        val safeTotal = maxOf(1, totalMonths, paidMonths + remainingMonths)
+        val safePaid = paidMonths.coerceIn(0, safeTotal)
+        val safeRemaining = remainingMonths.coerceIn(0, safeTotal)
+        return LoanEntity(
+            id = id,
+            name = name.trim(),
+            lenderName = lenderName.trim(),
+            loanType = loanType.name,
+            linkedCardId = linkedCardId,
+            principalAmount = principalAmount.coerceAtLeast(0.0),
+            interestRatePercent = interestRatePercent.coerceAtLeast(0.0),
+            processingFee = processingFee.coerceAtLeast(0.0),
+            monthlyEmi = monthlyEmi.coerceAtLeast(0.0),
+            firstEmiEpochDay = firstEmiDate?.toEpochDay(),
+            dueDay = (firstEmiDate?.dayOfMonth ?: dueDay).coerceIn(1, 31),
+            totalMonths = safeTotal,
+            paidMonths = safePaid,
+            remainingMonths = safeRemaining,
+            outstandingBalance = outstandingBalance.coerceAtLeast(0.0),
+            lastPaidYearMonth = lastPaidYearMonth,
+            notes = notes.trim()
+        )
+    }
 }

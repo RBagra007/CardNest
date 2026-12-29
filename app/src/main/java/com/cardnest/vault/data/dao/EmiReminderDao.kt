@@ -42,7 +42,8 @@ interface EmiReminderDao {
     @Query(
         """
         UPDATE emi_reminders
-        SET remaining_months = MAX(0, remaining_months - 1),
+        SET paid_months = MIN(total_months, paid_months + 1),
+            remaining_months = MAX(0, remaining_months - 1),
             last_paid_year_month = :paidYearMonth
         WHERE id = :emiId
         """
@@ -52,12 +53,24 @@ interface EmiReminderDao {
     @Query(
         """
         UPDATE emi_reminders
-        SET remaining_months = remaining_months + 1,
+        SET paid_months = MAX(0, paid_months - 1),
+            remaining_months = MIN(total_months, remaining_months + 1),
             last_paid_year_month = NULL
         WHERE id = :emiId
         """
     )
     suspend fun revertEmiUnpaid(emiId: Long)
+
+    @Query(
+        """
+        UPDATE emi_reminders
+        SET paid_months = 0,
+            remaining_months = total_months,
+            last_paid_year_month = NULL
+        WHERE id = :emiId
+        """
+    )
+    suspend fun resetEmiCompletelyUnpaid(emiId: Long)
 
     @Query("DELETE FROM emi_reminders")
     suspend fun deleteAllEmis()

@@ -85,7 +85,14 @@ class LoansViewModel(
     fun markUnpaid(loan: Loan) {
         viewModelScope.launch {
             repository.revertLoanEmiUnpaid(loan.id)
-            _events.emit("${loan.name} EMI reverted to unpaid")
+            _events.emit("${loan.name} reverted 1 EMI to unpaid")
+        }
+    }
+
+    fun resetCompletelyUnpaid(loan: Loan) {
+        viewModelScope.launch {
+            repository.resetLoanCompletelyUnpaid(loan.id)
+            _events.emit("${loan.name} marked completely unpaid (0/${loan.effectiveTotalMonths} paid)")
         }
     }
 

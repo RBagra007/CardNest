@@ -32,6 +32,14 @@ interface PaymentHistoryDao {
     )
     suspend fun deleteLatestForRef(itemType: String, refId: Long)
 
+    @Query(
+        """
+        DELETE FROM payment_history
+        WHERE item_type = :itemType AND ref_id = :refId
+        """
+    )
+    suspend fun deleteAllForRef(itemType: String, refId: Long)
+
     @Query("DELETE FROM payment_history")
     suspend fun deleteAll()
 }

@@ -1,6 +1,7 @@
 package com.cardnest.vault.ui.screens.settings
 
 import android.Manifest
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
@@ -301,6 +303,41 @@ fun SettingsScreen(
                 AuditRow("Clipboard protection", "Auto-clears in ${settings.clipboardAutoClearSeconds}s")
                 AuditRow("Cloud backup", "Disabled (allowBackup = false)")
                 AuditRow("Ads & analytics", "None • 100% free")
+            }
+
+            // About & Developer Credit
+            SettingsCard(title = "About CardNest") {
+                Text(
+                    text = "CardNest v2.1.0 — Offline Encrypted Vault",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "App developed by Raman Mehta",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val emailIntent = Intent(
+                                Intent.ACTION_SENDTO,
+                                Uri.parse("mailto:mehta.raman1991@gmail.com")
+                            ).apply {
+                                putExtra(Intent.EXTRA_SUBJECT, "CardNest v2.1.0 Feedback")
+                            }
+                            context.startActivity(emailIntent)
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("mehta.raman1991@gmail.com")
+                }
             }
 
             // Danger Zone

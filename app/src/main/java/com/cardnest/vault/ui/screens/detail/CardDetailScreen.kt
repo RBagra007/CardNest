@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -74,6 +76,8 @@ import com.cardnest.vault.ui.components.UtilizationBar
 import com.cardnest.vault.ui.theme.EmeraldPrimary
 import com.cardnest.vault.ui.theme.UtilizationAmber
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +101,9 @@ fun CardDetailScreen(
     var showAddSpendDialog by remember { mutableStateOf(false) }
     var showRewardDialog by remember { mutableStateOf(false) }
     var showAddEmiDialog by remember { mutableStateOf(false) }
+    var emiToEdit by remember { mutableStateOf<EmiReminder?>(null) }
+    var emiToResetUnpaid by remember { mutableStateOf<EmiReminder?>(null) }
+    var showMarkBillUnpaidDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -340,8 +347,17 @@ fun CardDetailScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Revert to Unpaid (${Formatters.shortDate(card.previousDueDate!!)})")
+                        Text("Undo Last Paid (${Formatters.shortDate(card.previousDueDate!!)})")
                     }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = { showMarkBillUnpaidDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp), tint = UtilizationAmber)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Mark Bill Completely Unpaid", color = UtilizationAmber)
                 }
             }
 
@@ -570,11 +586,13 @@ fun CardDetailScreen(
                         EmiRow(
                             emi = emi,
                             onMarkPaid = { viewModel.markEmiPaid(emi) },
-                            onRevertUnpaid = { viewModel.revertEmiUnpaid(emi) },
+                            onRevertUnpaidOne = { viewModel.revertEmiUnpaid(emi) },
+                            onResetAllUnpaid = { emiToResetUnpaid = emi },
+                            onEdit = { emiToEdit = emi },
                             onDelete = { viewModel.deleteEmi(emi.id) }
                         )
                         if (index < state.emis.lastIndex) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
                     }
                 }
@@ -631,12 +649,52 @@ fun CardDetailScreen(
         )
     }
 
-    if (showAddEmiDialog) {
-        AddEmiDialog(
-            onDismiss = { showAddEmiDialog = false },
-            onAdd = { name, amount, dueDay, months ->
-                viewModel.addEmi(name, amount, dueDay, months)
+    if (showAddEmiDialog || emiToEdit != null) {
+        AddEditEmiDialog(
+            existing = emiToEdit,
+            cardId = state.card?.id ?: 0L,
+            onDismiss = {
                 showAddEmiDialog = false
+                emiToEdit = null
+            },
+            onSave = { emi ->
+                viewModel.saveEmi(emi)
+                showAddEmiDialog = false
+                emiToEdit = null
+            }
+        )
+    }
+
+    emiToResetUnpaid?.let { emi ->
+        AlertDialog(
+            onDismissRequest = { emiToResetUnpaid = null },
+            icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = UtilizationAmber) },
+            title = { Text("Mark EMI Completely Unpaid?") },
+            text = {
+                Text("Reset \"${emi.name}\" back to 0/${emi.effectiveTotalMonths} EMIs paid and clear all logged payment history for this EMI?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.resetEmiCompletelyUnpaid(emi)
+                        emiToResetUnpaid = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UtilizationAmber)
+                ) { Text("Mark All Unpaid") }
+            },
+            dismissButton = {
+                TextButton(onClick = { emiToResetUnpaid = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showMarkBillUnpaidDialog && state.card != null) {
+        MarkBillUnpaidDialog(
+            card = state.card!!,
+            onDismiss = { showMarkBillUnpaidDialog = false },
+            onConfirm = { dueDate, billedAmount ->
+                viewModel.markBillCompletelyUnpaid(dueDate, billedAmount)
+                showMarkBillUnpaidDialog = false
             }
         )
     }
@@ -724,28 +782,130 @@ private fun InfoItem(label: String, value: String) {
 private fun EmiRow(
     emi: EmiReminder,
     onMarkPaid: () -> Unit,
-    onRevertUnpaid: () -> Unit,
+    onRevertUnpaidOne: () -> Unit,
+    onResetAllUnpaid: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(emi.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(emi.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "${Formatters.currency(emi.monthlyAmount)}/mo • ${emi.effectivePaidMonths}/${emi.effectiveTotalMonths} paid (${emi.remainingMonths} left)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = Formatters.currency(emi.totalRemainingPayable),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            if (emi.firstEmiDate != null || emi.endDate != null || emi.principalAmount > 0.0 || emi.interestRatePercent > 0.0 || emi.processingFee > 0.0) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = buildString {
+                        emi.firstEmiDate?.let { append("1st EMI: ${Formatters.fullDate(it)}") }
+                        emi.endDate?.let {
+                            if (isNotEmpty()) append(" • ")
+                            append("Ends: ${Formatters.shortDate(it)}")
+                        }
+                        if (emi.principalAmount > 0.0) {
+                            if (isNotEmpty()) append("\n")
+                            append("Principal: ${Formatters.currency(emi.principalAmount)}")
+                        }
+                        if (emi.interestRatePercent > 0.0) {
+                            if (isNotEmpty()) append(" • ")
+                            append("%.2f%% p.a.".format(emi.interestRatePercent))
+                        } else if (emi.principalAmount > 0.0) {
+                            append(" • No-Cost")
+                        }
+                        if (emi.processingFee > 0.0) {
+                            if (isNotEmpty()) append(" • ")
+                            append("Fee: ${Formatters.currency(emi.processingFee)}")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { emi.progressRatio },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "${Formatters.currency(emi.monthlyAmount)}/mo • Due day ${emi.dueDay} • ${emi.remainingMonths} mo left",
+                text = "Next Due: ${Formatters.fullDate(emi.nextDueDate)} • Total Payable: ${Formatters.currency(emi.totalPayable)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-        if (!emi.isCompleted && !emi.isPaidForCurrentMonth) {
-            TextButton(onClick = onMarkPaid) { Text("Paid") }
-        } else if (emi.isPaidForCurrentMonth) {
-            TextButton(onClick = onRevertUnpaid) { Text("Unpaid") }
-        }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Rounded.Delete, contentDescription = "Remove EMI", modifier = Modifier.size(18.dp))
+
+            if (emi.notes.isNotBlank()) {
+                Text(emi.notes, style = MaterialTheme.typography.bodyMedium)
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!emi.isCompleted && !emi.isPaidForCurrentMonth) {
+                        FilledTonalButton(
+                            onClick = onMarkPaid,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) { Text("Paid", style = MaterialTheme.typography.labelLarge) }
+                    } else if (emi.isPaidForCurrentMonth) {
+                        Text(
+                            text = "Paid",
+                            color = EmeraldPrimary,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                    if (emi.hasAnyPaid) {
+                        TextButton(
+                            onClick = onRevertUnpaidOne,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("-1", style = MaterialTheme.typography.labelLarge) }
+                        TextButton(
+                            onClick = onResetAllUnpaid,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) { Text("All Unpaid", style = MaterialTheme.typography.labelLarge, color = UtilizationAmber) }
+                    }
+                }
+                Row {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Edit EMI", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Remove EMI", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -829,65 +989,268 @@ private fun AddSpendDialog(
 }
 
 @Composable
-private fun AddEmiDialog(
+private fun AddEditEmiDialog(
+    existing: EmiReminder?,
+    cardId: Long,
     onDismiss: () -> Unit,
-    onAdd: (String, Double, Int, Int) -> Unit
+    onSave: (EmiReminder) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var dueDay by remember { mutableStateOf("5") }
-    var months by remember { mutableStateOf("6") }
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var monthlyAmount by remember { mutableStateOf(existing?.monthlyAmount?.toLong()?.toString().orEmpty()) }
+    var principalAmount by remember { mutableStateOf(existing?.principalAmount?.takeIf { it > 0.0 }?.toLong()?.toString().orEmpty()) }
+    var interestRate by remember { mutableStateOf(existing?.interestRatePercent?.takeIf { it > 0.0 }?.toString().orEmpty()) }
+    var processingFee by remember { mutableStateOf(existing?.processingFee?.takeIf { it > 0.0 }?.toLong()?.toString().orEmpty()) }
+    var firstEmiDateText by remember {
+        mutableStateOf(
+            existing?.firstEmiDate?.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                ?: LocalDate.now().withDayOfMonth(5.coerceAtMost(LocalDate.now().lengthOfMonth())).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        )
+    }
+    var dueDay by remember { mutableStateOf((existing?.dueDay ?: 5).toString()) }
+    var totalMonths by remember { mutableStateOf((existing?.effectiveTotalMonths ?: 6).toString()) }
+    var paidMonths by remember { mutableStateOf((existing?.effectivePaidMonths ?: 0).toString()) }
+    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val parsedFirstDate = remember(firstEmiDateText) {
+        firstEmiDateText.trim().takeIf { it.isNotEmpty() }?.let {
+            runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
+        }
+    }
+    val previewTotal = totalMonths.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    val previewPaid = paidMonths.toIntOrNull()?.coerceIn(0, previewTotal) ?: 0
+    val previewRemaining = (previewTotal - previewPaid).coerceAtLeast(0)
+    val previewEmi = monthlyAmount.toDoubleOrNull() ?: 0.0
+    val previewFee = processingFee.toDoubleOrNull() ?: 0.0
+    val previewEndDate = parsedFirstDate?.plusMonths((previewTotal - 1).toLong())
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add EMI Reminder") },
+        title = { Text(if (existing == null) "Add Card EMI" else "Edit Card EMI") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
-                    label = { Text("EMI Name") },
+                    onValueChange = { name = it; errorMsg = null },
+                    label = { Text("EMI Name *") },
                     placeholder = { Text("e.g. Laptop No-Cost EMI") },
                     singleLine = true
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = monthlyAmount,
+                        onValueChange = { monthlyAmount = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
+                        label = { Text("EMI / mo *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = principalAmount,
+                        onValueChange = { principalAmount = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Amount (opt)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = interestRate,
+                        onValueChange = { interestRate = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Rate % p.a.") },
+                        placeholder = { Text("0 = No-Cost") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = processingFee,
+                        onValueChange = { processingFee = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Proc. Fee") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Monthly Amount") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    value = firstEmiDateText,
+                    onValueChange = {
+                        firstEmiDateText = it
+                        errorMsg = null
+                        runCatching { LocalDate.parse(it.trim(), DateTimeFormatter.ISO_LOCAL_DATE) }
+                            .getOrNull()?.let { d -> dueDay = d.dayOfMonth.toString() }
+                    },
+                    label = { Text("1st EMI Statement Date (YYYY-MM-DD)") },
+                    supportingText = { Text("Auto-sets due day & calculates end date") },
                     singleLine = true
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = totalMonths,
+                        onValueChange = { totalMonths = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Tenure (Mo) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = paidMonths,
+                        onValueChange = { paidMonths = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Paid Mo") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
                     OutlinedTextField(
                         value = dueDay,
                         onValueChange = { dueDay = it.filter(Char::isDigit).take(2) },
                         label = { Text("Due Day") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.8f)
                     )
-                    OutlinedTextField(
-                        value = months,
-                        onValueChange = { months = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Months Left") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                }
+                if (previewEmi > 0.0) {
+                    Surface(
+                        color = EmeraldPrimary.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "Left: $previewRemaining mo • Total: ${Formatters.currency(previewEmi * previewTotal + previewFee)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            previewEndDate?.let {
+                                Text(
+                                    text = "Last EMI Statement: ${Formatters.fullDate(it)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes / Order Ref (optional)") },
+                    minLines = 2
+                )
+                errorMsg?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    val amt = amount.toDoubleOrNull() ?: 0.0
-                    val day = dueDay.toIntOrNull() ?: 5
-                    val mo = months.toIntOrNull() ?: 1
-                    if (name.isNotBlank() && amt > 0.0 && mo > 0) {
-                        onAdd(name, amt, day, mo)
+                    val amt = monthlyAmount.toDoubleOrNull() ?: 0.0
+                    val tot = totalMonths.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                    val paid = paidMonths.toIntOrNull()?.coerceIn(0, tot) ?: 0
+                    val rem = (tot - paid).coerceAtLeast(0)
+                    val firstDate = firstEmiDateText.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+                        runCatching { LocalDate.parse(raw, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrElse {
+                            errorMsg = "1st EMI date must be YYYY-MM-DD"
+                            return@Button
+                        }
                     }
+                    if (name.isBlank() || amt <= 0.0) {
+                        errorMsg = "Enter EMI name and monthly amount."
+                        return@Button
+                    }
+                    onSave(
+                        EmiReminder(
+                            id = existing?.id ?: 0L,
+                            cardId = cardId,
+                            name = name.trim(),
+                            monthlyAmount = amt,
+                            principalAmount = principalAmount.toDoubleOrNull() ?: 0.0,
+                            interestRatePercent = interestRate.toDoubleOrNull() ?: 0.0,
+                            processingFee = processingFee.toDoubleOrNull() ?: 0.0,
+                            firstEmiDate = firstDate,
+                            dueDay = firstDate?.dayOfMonth ?: (dueDay.toIntOrNull()?.coerceIn(1, 31) ?: 5),
+                            totalMonths = tot,
+                            paidMonths = paid,
+                            remainingMonths = rem,
+                            lastPaidYearMonth = if (paid == 0) null else existing?.lastPaidYearMonth,
+                            notes = notes.trim()
+                        )
+                    )
                 }
-            ) { Text("Add EMI") }
+            ) { Text(if (existing == null) "Add EMI" else "Update") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun MarkBillUnpaidDialog(
+    card: CreditCard,
+    onDismiss: () -> Unit,
+    onConfirm: (LocalDate, Double) -> Unit
+) {
+    var dueDateText by remember {
+        mutableStateOf(
+            (card.previousDueDate ?: card.nextDueDate).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        )
+    }
+    var billedText by remember {
+        mutableStateOf(
+            (card.previousBilledBalance ?: card.billedBalance).toLong().toString()
+        )
+    }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = UtilizationAmber) },
+        title = { Text("Mark Bill Completely Unpaid?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Clears logged bill payment history for ${card.nickname} and restores the bill as unpaid.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = dueDateText,
+                    onValueChange = { dueDateText = it; errorMsg = null },
+                    label = { Text("Unpaid Due Date (YYYY-MM-DD)") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = billedText,
+                    onValueChange = { billedText = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Unpaid Billed Amount") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+                errorMsg?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsedDate = runCatching {
+                        LocalDate.parse(dueDateText.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
+                    }.getOrElse {
+                        errorMsg = "Enter date as YYYY-MM-DD"
+                        return@Button
+                    }
+                    onConfirm(parsedDate, billedText.toDoubleOrNull() ?: 0.0)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = UtilizationAmber)
+            ) { Text("Mark Unpaid") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

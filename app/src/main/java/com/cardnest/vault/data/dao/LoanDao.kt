@@ -32,7 +32,8 @@ interface LoanDao {
     @Query(
         """
         UPDATE loans
-        SET remaining_months = MAX(0, remaining_months - 1),
+        SET paid_months = MIN(total_months, paid_months + 1),
+            remaining_months = MAX(0, remaining_months - 1),
             outstanding_balance = MAX(0.0, outstanding_balance - :deductedAmount),
             last_paid_year_month = :paidYearMonth
         WHERE id = :loanId
@@ -43,13 +44,26 @@ interface LoanDao {
     @Query(
         """
         UPDATE loans
-        SET remaining_months = MIN(total_months, remaining_months + 1),
+        SET paid_months = MAX(0, paid_months - 1),
+            remaining_months = MIN(total_months, remaining_months + 1),
             outstanding_balance = MIN(principal_amount, outstanding_balance + :restoredAmount),
             last_paid_year_month = NULL
         WHERE id = :loanId
         """
     )
     suspend fun revertLoanEmiUnpaid(loanId: Long, restoredAmount: Double)
+
+    @Query(
+        """
+        UPDATE loans
+        SET paid_months = 0,
+            remaining_months = total_months,
+            outstanding_balance = principal_amount,
+            last_paid_year_month = NULL
+        WHERE id = :loanId
+        """
+    )
+    suspend fun resetLoanCompletelyUnpaid(loanId: Long)
 
     @Query("DELETE FROM loans")
     suspend fun deleteAllLoans()

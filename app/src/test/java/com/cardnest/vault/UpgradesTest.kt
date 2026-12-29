@@ -60,4 +60,49 @@ class UpgradesTest {
         val healthy = UtilizationSummary(totalLimit = 100_000.0, totalBilled = 20_000.0, totalUnbilled = 5_000.0)
         assertEquals(0.0, healthy.amountToReachHealthyUtilization, 0.01)
     }
+
+    @Test
+    fun computesCardEmiScheduleFromFirstEmiDateAndTenure() {
+        val emi = com.cardnest.vault.domain.model.EmiReminder(
+            cardId = 1L,
+            name = "iPhone 16 No-Cost EMI",
+            monthlyAmount = 6_000.0,
+            principalAmount = 36_000.0,
+            processingFee = 299.0,
+            firstEmiDate = LocalDate.of(2026, 10, 5),
+            dueDay = 5,
+            totalMonths = 6,
+            paidMonths = 2,
+            remainingMonths = 4
+        )
+        assertEquals(LocalDate.of(2026, 12, 5), emi.nextDueDate)
+        assertEquals(LocalDate.of(2027, 3, 5), emi.endDate)
+        assertEquals(36_299.0, emi.totalPayable, 0.01)
+        assertEquals(24_000.0, emi.totalRemainingPayable, 0.01)
+        assertEquals(true, emi.hasAnyPaid)
+        assertEquals(2f / 6f, emi.progressRatio, 0.001f)
+    }
+
+    @Test
+    fun computesLoanScheduleAndInterestCostFromFirstEmiDate() {
+        val loan = com.cardnest.vault.domain.model.Loan(
+            name = "Personal Loan",
+            lenderName = "HDFC Bank",
+            loanType = com.cardnest.vault.domain.model.LoanType.PERSONAL,
+            principalAmount = 100_000.0,
+            interestRatePercent = 12.0,
+            processingFee = 1_500.0,
+            monthlyEmi = 9_000.0,
+            firstEmiDate = LocalDate.of(2026, 8, 10),
+            dueDay = 10,
+            totalMonths = 12,
+            paidMonths = 3,
+            remainingMonths = 9,
+            outstandingBalance = 75_000.0
+        )
+        assertEquals(LocalDate.of(2026, 11, 10), loan.nextDueDate)
+        assertEquals(LocalDate.of(2027, 7, 10), loan.endDate)
+        assertEquals(109_500.0, loan.totalPayable, 0.01)
+        assertEquals(8_000.0, loan.totalInterestCost, 0.01)
+    }
 }

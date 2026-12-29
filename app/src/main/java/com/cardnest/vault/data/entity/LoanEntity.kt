@@ -6,7 +6,8 @@ import androidx.room.PrimaryKey
 
 /**
  * Tracks a Loan on Credit Card, Personal Loan, Home Loan, Auto Loan, or Other Loan
- * inside the SQLCipher AES-256 encrypted local database.
+ * inside the SQLCipher AES-256 encrypted local database, including 1st EMI date,
+ * tenure, paid installments, and processing fee.
  */
 @Entity(tableName = "loans")
 data class LoanEntity(
@@ -35,14 +36,26 @@ data class LoanEntity(
     @ColumnInfo(name = "interest_rate_percent")
     val interestRatePercent: Double = 0.0,
 
+    @ColumnInfo(name = "processing_fee", defaultValue = "0.0")
+    val processingFee: Double = 0.0,
+
     @ColumnInfo(name = "monthly_emi")
     val monthlyEmi: Double,
+
+    /**
+     * Optional epoch-day (LocalDate.toEpochDay()) of the 1st EMI statement / debit date.
+     */
+    @ColumnInfo(name = "first_emi_epoch_day")
+    val firstEmiEpochDay: Long? = null,
 
     @ColumnInfo(name = "due_day")
     val dueDay: Int = 5, // 1..31
 
     @ColumnInfo(name = "total_months")
     val totalMonths: Int,
+
+    @ColumnInfo(name = "paid_months", defaultValue = "0")
+    val paidMonths: Int = 0,
 
     @ColumnInfo(name = "remaining_months")
     val remainingMonths: Int,

@@ -193,6 +193,13 @@ fun LockScreen(
                     color = Color.White.copy(alpha = 0.45f),
                     textAlign = TextAlign.Center
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Developed by Raman Mehta • mehta.raman1991@gmail.com",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.55f),
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }

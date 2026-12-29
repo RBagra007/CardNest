@@ -27,8 +27,10 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +69,8 @@ import com.cardnest.vault.domain.model.LoanType
 import com.cardnest.vault.ui.components.Formatters
 import com.cardnest.vault.ui.theme.EmeraldPrimary
 import com.cardnest.vault.ui.theme.UtilizationAmber
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +84,7 @@ fun LoansScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var loanToEdit by remember { mutableStateOf<Loan?>(null) }
     var loanForCalculator by remember { mutableStateOf<Loan?>(null) }
+    var loanToResetUnpaid by remember { mutableStateOf<Loan?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg ->
@@ -127,7 +132,6 @@ fun LoansScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Summary card
             item {
                 Card(
                     shape = RoundedCornerShape(20.dp),
@@ -148,7 +152,6 @@ fun LoansScreen(
                 }
             }
 
-            // Type filter chips
             item {
                 Row(
                     modifier = Modifier
@@ -189,7 +192,7 @@ fun LoansScreen(
                         Text("No loans tracked yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Track loans on credit cards, personal loans, home loans, auto loans, and more — all encrypted offline.",
+                            text = "Track loans on credit cards, personal, home, auto & other loans with 1st EMI date, tenure, fees, and prepayment savings.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -201,7 +204,8 @@ fun LoansScreen(
                         loan = loan,
                         linkedCard = loan.linkedCardId?.let { cardsById[it] },
                         onMarkPaid = { viewModel.markPaid(loan) },
-                        onMarkUnpaid = { viewModel.markUnpaid(loan) },
+                        onMarkUnpaidOne = { viewModel.markUnpaid(loan) },
+                        onResetAllUnpaid = { loanToResetUnpaid = loan },
                         onCalculate = { loanForCalculator = loan },
                         onEdit = { loanToEdit = loan },
                         onDelete = { viewModel.deleteLoan(loan) }
@@ -215,6 +219,31 @@ fun LoansScreen(
         LoanPrepaymentDialog(
             loan = loan,
             onDismiss = { loanForCalculator = null }
+        )
+    }
+
+    loanToResetUnpaid?.let { loan ->
+        AlertDialog(
+            onDismissRequest = { loanToResetUnpaid = null },
+            icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = UtilizationAmber) },
+            title = { Text("Mark Completely Unpaid?") },
+            text = {
+                Text(
+                    "Reset \"${loan.name}\" back to 0/${loan.effectiveTotalMonths} EMIs paid, restore full principal (${Formatters.currency(loan.principalAmount)}), and clear its logged payment history?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.resetCompletelyUnpaid(loan)
+                        loanToResetUnpaid = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = UtilizationAmber)
+                ) { Text("Mark All Unpaid") }
+            },
+            dismissButton = {
+                TextButton(onClick = { loanToResetUnpaid = null }) { Text("Cancel") }
+            }
         )
     }
 
@@ -248,7 +277,8 @@ private fun LoanItemCard(
     loan: Loan,
     linkedCard: CreditCard?,
     onMarkPaid: () -> Unit,
-    onMarkUnpaid: () -> Unit,
+    onMarkUnpaidOne: () -> Unit,
+    onResetAllUnpaid: () -> Unit,
     onCalculate: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -272,6 +302,9 @@ private fun LoanItemCard(
                             append(loan.lenderName)
                             if (loan.interestRatePercent > 0.0) {
                                 append(" • %.2f%% p.a.".format(loan.interestRatePercent))
+                            }
+                            if (loan.processingFee > 0.0) {
+                                append(" • Fee ${Formatters.currency(loan.processingFee)}")
                             }
                         },
                         style = MaterialTheme.typography.bodyMedium,
@@ -304,8 +337,23 @@ private fun LoanItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 LoanStat("EMI / mo", Formatters.currency(loan.monthlyEmi))
-                LoanStat("Due", "${Formatters.shortDate(loan.nextDueDate)} (${Formatters.dueStatusText(loan.daysUntilDue)})")
-                LoanStat("Left", "${loan.remainingMonths}/${loan.totalMonths} mo")
+                LoanStat("Next Due", "${Formatters.shortDate(loan.nextDueDate)} (${Formatters.dueStatusText(loan.daysUntilDue)})")
+                LoanStat("Tenure", "${loan.effectivePaidMonths}/${loan.effectiveTotalMonths} paid")
+            }
+
+            if (loan.firstEmiDate != null || loan.endDate != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = buildString {
+                        loan.firstEmiDate?.let { append("1st EMI: ${Formatters.fullDate(it)}") }
+                        loan.endDate?.let {
+                            if (isNotEmpty()) append(" • ")
+                            append("Ends: ${Formatters.fullDate(it)}")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -317,10 +365,17 @@ private fun LoanItemCard(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Balance: ${Formatters.currency(loan.outstandingBalance)} / ${Formatters.currency(loan.principalAmount)} • Est. remaining payable: ${Formatters.currency(loan.totalRemainingPayable)}",
+                text = "Principal: ${Formatters.currency(loan.principalAmount)} • Balance: ${Formatters.currency(loan.outstandingBalance)} • Left: ${loan.remainingMonths} mo (${Formatters.currency(loan.totalRemainingPayable)})",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (loan.totalInterestCost > 0.0 || loan.processingFee > 0.0) {
+                Text(
+                    text = "Total Cost: ${Formatters.currency(loan.totalPayable)} (Interest: ${Formatters.currency(loan.totalInterestCost)})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             if (loan.notes.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -333,16 +388,19 @@ private fun LoanItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (!loan.isCompleted && !loan.isPaidForCurrentMonth) {
                         FilledTonalButton(
                             onClick = onMarkPaid,
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Mark Paid")
+                            Text("Paid")
                         }
                     } else if (loan.isPaidForCurrentMonth) {
                         Surface(
@@ -350,24 +408,39 @@ private fun LoanItemCard(
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = "Paid this month",
+                                text = "Paid",
                                 color = EmeraldPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                             )
-                        }
-                        TextButton(onClick = onMarkUnpaid) {
-                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Unpaid")
                         }
                     } else {
                         Text(
-                            text = "Completed",
+                            text = "Done",
                             color = UtilizationAmber,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge
                         )
+                    }
+
+                    if (loan.hasAnyPaid) {
+                        TextButton(
+                            onClick = onMarkUnpaidOne,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text("-1", style = MaterialTheme.typography.labelLarge)
+                        }
+                        TextButton(
+                            onClick = onResetAllUnpaid,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp), tint = UtilizationAmber)
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text("All Unpaid", style = MaterialTheme.typography.labelLarge, color = UtilizationAmber)
+                        }
                     }
                 }
                 Row {
@@ -466,11 +539,31 @@ private fun AddEditLoanDialog(
     var linkedCardId by remember { mutableStateOf(existing?.linkedCardId) }
     var principal by remember { mutableStateOf(existing?.principalAmount?.toLong()?.toString().orEmpty()) }
     var interestRate by remember { mutableStateOf(existing?.interestRatePercent?.takeIf { it > 0.0 }?.toString().orEmpty()) }
+    var processingFee by remember { mutableStateOf(existing?.processingFee?.takeIf { it > 0.0 }?.toLong()?.toString().orEmpty()) }
     var monthlyEmi by remember { mutableStateOf(existing?.monthlyEmi?.toLong()?.toString().orEmpty()) }
+    var firstEmiDateText by remember {
+        mutableStateOf(
+            existing?.firstEmiDate?.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                ?: LocalDate.now().withDayOfMonth(5.coerceAtMost(LocalDate.now().lengthOfMonth())).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        )
+    }
     var dueDay by remember { mutableStateOf((existing?.dueDay ?: 5).toString()) }
-    var totalMonths by remember { mutableStateOf((existing?.totalMonths ?: 12).toString()) }
-    var remainingMonths by remember { mutableStateOf((existing?.remainingMonths ?: 12).toString()) }
+    var totalMonths by remember { mutableStateOf((existing?.effectiveTotalMonths ?: 12).toString()) }
+    var paidMonths by remember { mutableStateOf((existing?.effectivePaidMonths ?: 0).toString()) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val parsedFirstDate = remember(firstEmiDateText) {
+        firstEmiDateText.trim().takeIf { it.isNotEmpty() }?.let {
+            runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
+        }
+    }
+    val previewTotal = totalMonths.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    val previewPaid = paidMonths.toIntOrNull()?.coerceIn(0, previewTotal) ?: 0
+    val previewRemaining = (previewTotal - previewPaid).coerceAtLeast(0)
+    val previewEmi = monthlyEmi.toDoubleOrNull() ?: 0.0
+    val previewFee = processingFee.toDoubleOrNull() ?: 0.0
+    val previewEndDate = parsedFirstDate?.plusMonths((previewTotal - 1).toLong())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -495,7 +588,7 @@ private fun AddEditLoanDialog(
 
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it; errorMsg = null },
                     label = { Text("Loan Name *") },
                     placeholder = { Text("e.g. HDFC InstaLoan / Personal Loan") },
                     singleLine = true,
@@ -503,7 +596,7 @@ private fun AddEditLoanDialog(
                 )
                 OutlinedTextField(
                     value = lender,
-                    onValueChange = { lender = it },
+                    onValueChange = { lender = it; errorMsg = null },
                     label = { Text("Bank / Lender *") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
@@ -531,16 +624,16 @@ private fun AddEditLoanDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = principal,
-                        onValueChange = { principal = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Principal *") },
+                        onValueChange = { principal = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
+                        label = { Text("Loan Amt *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
-                        value = interestRate,
-                        onValueChange = { interestRate = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Rate % p.a.") },
+                        value = monthlyEmi,
+                        onValueChange = { monthlyEmi = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
+                        label = { Text("Monthly EMI *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -549,10 +642,50 @@ private fun AddEditLoanDialog(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = monthlyEmi,
-                        onValueChange = { monthlyEmi = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Monthly EMI *") },
+                        value = interestRate,
+                        onValueChange = { interestRate = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Rate % p.a.") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = processingFee,
+                        onValueChange = { processingFee = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Proc. Fee") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = firstEmiDateText,
+                    onValueChange = {
+                        firstEmiDateText = it
+                        errorMsg = null
+                        runCatching { LocalDate.parse(it.trim(), DateTimeFormatter.ISO_LOCAL_DATE) }
+                            .getOrNull()?.let { d -> dueDay = d.dayOfMonth.toString() }
+                    },
+                    label = { Text("1st EMI Date (YYYY-MM-DD)") },
+                    supportingText = { Text("Auto-sets EMI due day & calculates end date") },
+                    singleLine = true
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = totalMonths,
+                        onValueChange = { totalMonths = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Tenure (Mo) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = paidMonths,
+                        onValueChange = { paidMonths = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Paid Mo") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -562,39 +695,43 @@ private fun AddEditLoanDialog(
                         label = { Text("Due Day") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(0.8f)
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = totalMonths,
-                        onValueChange = {
-                            val v = it.filter(Char::isDigit).take(3)
-                            totalMonths = v
-                            if (existing == null) remainingMonths = v
-                        },
-                        label = { Text("Total Mo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = remainingMonths,
-                        onValueChange = { remainingMonths = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Left Mo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                if (previewEmi > 0.0) {
+                    Surface(
+                        color = EmeraldPrimary.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "Remaining: $previewRemaining mo • Total Payable: ${Formatters.currency(previewEmi * previewTotal + previewFee)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            previewEndDate?.let {
+                                Text(
+                                    text = "Last EMI Date: ${Formatters.fullDate(it)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
 
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
+                    label = { Text("Notes / Loan Account Ref") },
                     minLines = 2
                 )
+
+                errorMsg?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         },
         confirmButton = {
@@ -603,28 +740,40 @@ private fun AddEditLoanDialog(
                     val p = principal.toDoubleOrNull() ?: 0.0
                     val emi = monthlyEmi.toDoubleOrNull() ?: 0.0
                     val tot = totalMonths.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                    val rem = remainingMonths.toIntOrNull()?.coerceIn(0, tot) ?: tot
-                    if (name.isNotBlank() && lender.isNotBlank() && p > 0.0 && emi > 0.0) {
-                        val outstanding = if (existing != null) existing.outstandingBalance else p * (rem.toDouble() / tot.toDouble())
-                        onSave(
-                            Loan(
-                                id = existing?.id ?: 0L,
-                                name = name.trim(),
-                                lenderName = lender.trim(),
-                                loanType = loanType,
-                                linkedCardId = if (loanType == LoanType.CARD_LOAN) linkedCardId else null,
-                                principalAmount = p,
-                                interestRatePercent = interestRate.toDoubleOrNull() ?: 0.0,
-                                monthlyEmi = emi,
-                                dueDay = dueDay.toIntOrNull()?.coerceIn(1, 31) ?: 5,
-                                totalMonths = tot,
-                                remainingMonths = rem,
-                                outstandingBalance = outstanding,
-                                lastPaidYearMonth = existing?.lastPaidYearMonth,
-                                notes = notes.trim()
-                            )
-                        )
+                    val paid = paidMonths.toIntOrNull()?.coerceIn(0, tot) ?: 0
+                    val rem = (tot - paid).coerceAtLeast(0)
+                    val firstDate = firstEmiDateText.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+                        runCatching { LocalDate.parse(raw, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrElse {
+                            errorMsg = "1st EMI date must be YYYY-MM-DD"
+                            return@Button
+                        }
                     }
+                    if (name.isBlank() || lender.isBlank() || p <= 0.0 || emi <= 0.0) {
+                        errorMsg = "Enter name, lender, principal, and monthly EMI."
+                        return@Button
+                    }
+                    val outstanding = p * (rem.toDouble() / tot.toDouble())
+                    onSave(
+                        Loan(
+                            id = existing?.id ?: 0L,
+                            name = name.trim(),
+                            lenderName = lender.trim(),
+                            loanType = loanType,
+                            linkedCardId = if (loanType == LoanType.CARD_LOAN) linkedCardId else null,
+                            principalAmount = p,
+                            interestRatePercent = interestRate.toDoubleOrNull() ?: 0.0,
+                            processingFee = processingFee.toDoubleOrNull() ?: 0.0,
+                            monthlyEmi = emi,
+                            firstEmiDate = firstDate,
+                            dueDay = firstDate?.dayOfMonth ?: (dueDay.toIntOrNull()?.coerceIn(1, 31) ?: 5),
+                            totalMonths = tot,
+                            paidMonths = paid,
+                            remainingMonths = rem,
+                            outstandingBalance = outstanding,
+                            lastPaidYearMonth = if (paid == 0) null else existing?.lastPaidYearMonth,
+                            notes = notes.trim()
+                        )
+                    )
                 }
             ) { Text("Save") }
         },

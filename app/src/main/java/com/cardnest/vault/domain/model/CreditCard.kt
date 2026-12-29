@@ -203,17 +203,55 @@ data class EmiReminder(
     val cardId: Long,
     val name: String,
     val monthlyAmount: Double,
+    val principalAmount: Double = 0.0,
+    val interestRatePercent: Double = 0.0,
+    val processingFee: Double = 0.0,
+    val firstEmiDate: LocalDate? = null,
     val dueDay: Int,
+    val totalMonths: Int = 1,
+    val paidMonths: Int = 0,
     val remainingMonths: Int,
-    val lastPaidYearMonth: String? = null
+    val lastPaidYearMonth: String? = null,
+    val notes: String = ""
 ) {
+    val effectiveTotalMonths: Int get() = maxOf(1, totalMonths, paidMonths + remainingMonths)
+
+    val effectivePaidMonths: Int
+        get() = maxOf(paidMonths, effectiveTotalMonths - remainingMonths.coerceAtLeast(0))
+            .coerceIn(0, effectiveTotalMonths)
+
     val isPaidForCurrentMonth: Boolean
         get() = lastPaidYearMonth == YearMonth.now().toString()
 
     val isCompleted: Boolean get() = remainingMonths <= 0
 
+    val hasAnyPaid: Boolean get() = effectivePaidMonths > 0 || lastPaidYearMonth != null
+
+    val progressRatio: Float
+        get() = (effectivePaidMonths.toFloat() / effectiveTotalMonths.toFloat()).coerceIn(0f, 1f)
+
+    val endDate: LocalDate?
+        get() = firstEmiDate?.plusMonths((effectiveTotalMonths - 1).coerceAtLeast(0).toLong())
+
+    val totalPayable: Double
+        get() = (monthlyAmount * effectiveTotalMonths) + processingFee.coerceAtLeast(0.0)
+
+    val totalRemainingPayable: Double
+        get() = (monthlyAmount * remainingMonths.coerceAtLeast(0)).coerceAtLeast(0.0)
+
+    val totalInterestCost: Double
+        get() = if (principalAmount > 0.0) {
+            ((monthlyAmount * effectiveTotalMonths) - principalAmount).coerceAtLeast(0.0)
+        } else {
+            0.0
+        }
+
     val nextDueDate: LocalDate
         get() {
+            firstEmiDate?.let { start ->
+                val targetIndex = effectivePaidMonths.coerceAtMost(effectiveTotalMonths - 1)
+                return start.plusMonths(targetIndex.toLong())
+            }
             val now = LocalDate.now()
             val thisMonthDue = BillingCycleCalculator.safeDateInMonth(YearMonth.from(now), dueDay)
             return if (isPaidForCurrentMonth || thisMonthDue.isBefore(now)) {

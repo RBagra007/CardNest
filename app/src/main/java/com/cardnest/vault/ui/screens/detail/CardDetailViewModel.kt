@@ -108,19 +108,20 @@ class CardDetailViewModel(
         }
     }
 
-    fun addEmi(name: String, monthlyAmount: Double, dueDay: Int, remainingMonths: Int) {
-        if (name.isBlank() || monthlyAmount <= 0.0 || remainingMonths <= 0) return
+    fun markBillCompletelyUnpaid(dueDate: java.time.LocalDate, billedBalance: Double) {
         viewModelScope.launch {
-            repository.saveEmi(
-                EmiReminder(
-                    cardId = cardId,
-                    name = name.trim(),
-                    monthlyAmount = monthlyAmount,
-                    dueDay = dueDay.coerceIn(1, 31),
-                    remainingMonths = remainingMonths
-                )
-            )
-            _events.emit("EMI reminder added")
+            val restored = repository.markBillCompletelyUnpaid(cardId, dueDate, billedBalance)
+            if (restored != null) {
+                _events.emit("Bill marked completely unpaid • Due ${restored.nextDueDate}")
+            }
+        }
+    }
+
+    fun saveEmi(emi: EmiReminder) {
+        if (emi.name.isBlank() || emi.monthlyAmount <= 0.0) return
+        viewModelScope.launch {
+            repository.saveEmi(emi.copy(cardId = cardId))
+            _events.emit(if (emi.id == 0L) "EMI added" else "EMI updated")
         }
     }
 
@@ -134,7 +135,14 @@ class CardDetailViewModel(
     fun revertEmiUnpaid(emi: EmiReminder) {
         viewModelScope.launch {
             repository.revertEmiUnpaid(emi.id)
-            _events.emit("${emi.name} reverted to unpaid")
+            _events.emit("${emi.name} reverted 1 EMI to unpaid")
+        }
+    }
+
+    fun resetEmiCompletelyUnpaid(emi: EmiReminder) {
+        viewModelScope.launch {
+            repository.resetEmiCompletelyUnpaid(emi.id)
+            _events.emit("${emi.name} marked completely unpaid (0/${emi.effectiveTotalMonths} paid)")
         }
     }
 

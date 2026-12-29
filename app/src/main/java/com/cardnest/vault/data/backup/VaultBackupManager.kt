@@ -28,7 +28,7 @@ object VaultBackupManager {
         password: CharArray
     ): ByteArray {
         val root = JSONObject().apply {
-            put("schemaVersion", 4)
+            put("schemaVersion", 5)
             put("exportedAtEpochMs", System.currentTimeMillis())
 
             val banksArray = JSONArray()
@@ -111,9 +111,16 @@ object VaultBackupManager {
                         put("oldCardId", e.cardId)
                         put("name", e.name)
                         put("monthlyAmount", e.monthlyAmount)
+                        put("principalAmount", e.principalAmount)
+                        put("interestRatePercent", e.interestRatePercent)
+                        put("processingFee", e.processingFee)
+                        e.firstEmiDate?.let { put("firstEmiEpochDay", it.toEpochDay()) }
                         put("dueDay", e.dueDay)
+                        put("totalMonths", e.effectiveTotalMonths)
+                        put("paidMonths", e.effectivePaidMonths)
                         put("remainingMonths", e.remainingMonths)
                         e.lastPaidYearMonth?.let { put("lastPaidYearMonth", it) }
+                        put("notes", e.notes)
                     }
                 )
             }
@@ -129,9 +136,12 @@ object VaultBackupManager {
                         l.linkedCardId?.let { put("oldLinkedCardId", it) }
                         put("principalAmount", l.principalAmount)
                         put("interestRatePercent", l.interestRatePercent)
+                        put("processingFee", l.processingFee)
                         put("monthlyEmi", l.monthlyEmi)
+                        l.firstEmiDate?.let { put("firstEmiEpochDay", it.toEpochDay()) }
                         put("dueDay", l.dueDay)
-                        put("totalMonths", l.totalMonths)
+                        put("totalMonths", l.effectiveTotalMonths)
+                        put("paidMonths", l.effectivePaidMonths)
                         put("remainingMonths", l.remainingMonths)
                         put("outstandingBalance", l.outstandingBalance)
                         l.lastPaidYearMonth?.let { put("lastPaidYearMonth", it) }
@@ -279,9 +289,16 @@ object VaultBackupManager {
                         cardId = mappedCardId,
                         name = e.getString("name"),
                         monthlyAmount = e.getDouble("monthlyAmount"),
+                        principalAmount = e.optDouble("principalAmount", 0.0),
+                        interestRatePercent = e.optDouble("interestRatePercent", 0.0),
+                        processingFee = e.optDouble("processingFee", 0.0),
+                        firstEmiDate = if (e.has("firstEmiEpochDay")) LocalDate.ofEpochDay(e.getLong("firstEmiEpochDay")) else null,
                         dueDay = e.getInt("dueDay"),
+                        totalMonths = e.optInt("totalMonths", e.getInt("remainingMonths").coerceAtLeast(1)),
+                        paidMonths = e.optInt("paidMonths", 0),
                         remainingMonths = e.getInt("remainingMonths"),
-                        lastPaidYearMonth = if (e.has("lastPaidYearMonth")) e.getString("lastPaidYearMonth") else null
+                        lastPaidYearMonth = if (e.has("lastPaidYearMonth")) e.getString("lastPaidYearMonth") else null,
+                        notes = e.optString("notes")
                     )
                 )
                 emisCount++
@@ -294,6 +311,8 @@ object VaultBackupManager {
             for (i in 0 until loans.length()) {
                 val l = loans.getJSONObject(i)
                 val mappedLinked = if (l.has("oldLinkedCardId")) cardIdMap[l.getLong("oldLinkedCardId")] else null
+                val tot = l.getInt("totalMonths")
+                val rem = l.getInt("remainingMonths")
                 repository.saveLoan(
                     Loan(
                         name = l.getString("name"),
@@ -302,10 +321,13 @@ object VaultBackupManager {
                         linkedCardId = mappedLinked,
                         principalAmount = l.getDouble("principalAmount"),
                         interestRatePercent = l.optDouble("interestRatePercent", 0.0),
+                        processingFee = l.optDouble("processingFee", 0.0),
                         monthlyEmi = l.getDouble("monthlyEmi"),
+                        firstEmiDate = if (l.has("firstEmiEpochDay")) LocalDate.ofEpochDay(l.getLong("firstEmiEpochDay")) else null,
                         dueDay = l.optInt("dueDay", 5),
-                        totalMonths = l.getInt("totalMonths"),
-                        remainingMonths = l.getInt("remainingMonths"),
+                        totalMonths = tot,
+                        paidMonths = l.optInt("paidMonths", (tot - rem).coerceAtLeast(0)),
+                        remainingMonths = rem,
                         outstandingBalance = l.getDouble("outstandingBalance"),
                         lastPaidYearMonth = if (l.has("lastPaidYearMonth")) l.getString("lastPaidYearMonth") else null,
                         notes = l.optString("notes")
