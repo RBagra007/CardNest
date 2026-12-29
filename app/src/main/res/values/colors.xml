@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0F172A</color>
+    <color name="cardnest_navy">#0F172A</color>
+    <color name="cardnest_emerald">#10B981</color>
+    <color name="cardnest_cyan">#38BDF8</color>
+</resources>

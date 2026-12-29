@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CardNest</string>
+    <string name="app_tagline">Offline Encrypted Card Vault</string>
+
+    <!-- Notification Channels -->
+    <string name="channel_bill_due_name">Bill Due Reminders</string>
+    <string name="channel_bill_due_desc">Local alerts 5 days before, 2 days before, and on your credit card bill due date.</string>
+    <string name="channel_expiry_fee_name">Expiry &amp; Annual Fee Alerts</string>
+    <string name="channel_expiry_fee_desc">Local alerts 30–60 days before card expiry and upcoming annual fee renewal dates.</string>
+    <string name="channel_emi_name">EMI Reminders</string>
+    <string name="channel_emi_desc">Monthly local alerts for active credit card EMIs.</string>
+    <string name="action_mark_paid">Mark Bill Paid</string>
+</resources>

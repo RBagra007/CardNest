@@ -1,0 +1,54 @@
+package com.cardnest.vault.worker
+
+import android.content.Context
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.time.Duration
+import java.time.LocalDateTime
+import java.util.concurrent.TimeUnit
+
+/**
+ * Schedules offline periodic daily checks via [WorkManager].
+ * Targets ~9:00 AM local device time for respectful morning reminders.
+ */
+object ReminderScheduler {
+
+    private const val DAILY_WORK_NAME = "cardnest_daily_reminders"
+    private const val IMMEDIATE_WORK_NAME = "cardnest_immediate_check"
+
+    fun scheduleDailyReminders(context: Context) {
+        val now = LocalDateTime.now()
+        var firstRun = now.withHour(9).withMinute(0).withSecond(0).withNano(0)
+        if (!firstRun.isAfter(now)) {
+            firstRun = firstRun.plusDays(1)
+        }
+        val initialDelayMinutes = Duration.between(now, firstRun).toMinutes().coerceAtLeast(15L)
+
+        val request = PeriodicWorkRequestBuilder<ReminderWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(initialDelayMinutes, TimeUnit.MINUTES)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            DAILY_WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun triggerImmediateCheck(context: Context) {
+        val request = OneTimeWorkRequestBuilder<ReminderWorker>().build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            IMMEDIATE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
+    fun cancelAll(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(DAILY_WORK_NAME)
+        WorkManager.getInstance(context).cancelUniqueWork(IMMEDIATE_WORK_NAME)
+    }
+}
