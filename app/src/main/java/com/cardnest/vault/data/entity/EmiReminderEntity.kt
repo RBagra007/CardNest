@@ -66,6 +66,12 @@ data class EmiReminderEntity(
     @ColumnInfo(name = "last_paid_year_month")
     val lastPaidYearMonth: String? = null, // e.g., "2026-12"
 
+    @ColumnInfo(name = "foreclosure_charge_percent", defaultValue = "3.0")
+    val foreclosureChargePercent: Double = 3.0,
+
+    @ColumnInfo(name = "paid_installments_csv", defaultValue = "''")
+    val paidInstallmentsCsv: String = "",
+
     @ColumnInfo(name = "notes", defaultValue = "''")
     val notes: String = ""
 )

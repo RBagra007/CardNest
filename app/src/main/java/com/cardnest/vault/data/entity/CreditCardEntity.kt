@@ -159,6 +159,27 @@ data class CreditCardEntity(
     @ColumnInfo(name = "lounge_reset_period", defaultValue = "'Quarterly'")
     val loungeResetPeriod: String = "Quarterly",
 
+    @ColumnInfo(name = "forex_markup_percent", defaultValue = "3.5")
+    val forexMarkupPercent: Double = 3.5,
+
+    @ColumnInfo(name = "monthly_spend_cap", defaultValue = "0.0")
+    val monthlySpendCap: Double = 0.0,
+
+    @ColumnInfo(name = "current_month_spend", defaultValue = "0.0")
+    val currentMonthSpend: Double = 0.0,
+
+    @ColumnInfo(name = "spend_cap_year_month", defaultValue = "''")
+    val spendCapYearMonth: String = "",
+
+    @ColumnInfo(name = "annual_cashback_earned", defaultValue = "0.0")
+    val annualCashbackEarned: Double = 0.0,
+
+    @ColumnInfo(name = "domestic_lounge_value_inr", defaultValue = "1000.0")
+    val domesticLoungeValueInr: Double = 1000.0,
+
+    @ColumnInfo(name = "intl_lounge_value_inr", defaultValue = "2500.0")
+    val intlLoungeValueInr: Double = 2500.0,
+
     @ColumnInfo(name = "created_at_epoch_ms")
     val createdAtEpochMs: Long = System.currentTimeMillis(),
 

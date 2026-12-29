@@ -10,6 +10,8 @@ import com.cardnest.vault.domain.model.Loan
 import com.cardnest.vault.domain.model.LoanType
 import com.cardnest.vault.domain.model.PaymentItemType
 import com.cardnest.vault.domain.model.PaymentRecord
+import com.cardnest.vault.domain.model.Subscription
+import com.cardnest.vault.domain.model.SubscriptionCycle
 import com.cardnest.vault.domain.repository.CardRepository
 import com.cardnest.vault.security.VaultBackupCrypto
 import org.json.JSONArray
@@ -17,8 +19,8 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 /**
- * Exports and imports the entire CardNest vault (cards, EMIs, banks/variants, loans, and
- * payment history) as a portable password-protected AES-256-GCM `.cardnest` binary file.
+ * Exports and imports the entire CardNest vault (cards, EMIs, banks/variants, loans,
+ * subscriptions, and payment history) as a portable password-protected AES-256-GCM `.cardnest` binary file.
  * Uses Android's built-in `org.json` — zero extra dependencies, zero internet access.
  */
 object VaultBackupManager {
@@ -28,7 +30,7 @@ object VaultBackupManager {
         password: CharArray
     ): ByteArray {
         val root = JSONObject().apply {
-            put("schemaVersion", 5)
+            put("schemaVersion", 6)
             put("exportedAtEpochMs", System.currentTimeMillis())
 
             val banksArray = JSONArray()
@@ -99,6 +101,13 @@ object VaultBackupManager {
                         put("intlLoungeTotal", c.intlLoungeTotal)
                         put("intlLoungeUsed", c.intlLoungeUsed)
                         put("loungeResetPeriod", c.loungeResetPeriod)
+                        put("forexMarkupPercent", c.forexMarkupPercent)
+                        put("monthlySpendCap", c.monthlySpendCap)
+                        put("currentMonthSpend", c.currentMonthSpend)
+                        put("spendCapYearMonth", c.spendCapYearMonth)
+                        put("annualCashbackEarned", c.annualCashbackEarned)
+                        put("domesticLoungeValueInr", c.domesticLoungeValueInr)
+                        put("intlLoungeValueInr", c.intlLoungeValueInr)
                     }
                 )
             }
@@ -120,6 +129,8 @@ object VaultBackupManager {
                         put("paidMonths", e.effectivePaidMonths)
                         put("remainingMonths", e.remainingMonths)
                         e.lastPaidYearMonth?.let { put("lastPaidYearMonth", it) }
+                        put("foreclosureChargePercent", e.foreclosureChargePercent)
+                        put("paidInstallmentsCsv", e.paidInstallmentsCsv)
                         put("notes", e.notes)
                     }
                 )
@@ -145,11 +156,31 @@ object VaultBackupManager {
                         put("remainingMonths", l.remainingMonths)
                         put("outstandingBalance", l.outstandingBalance)
                         l.lastPaidYearMonth?.let { put("lastPaidYearMonth", it) }
+                        put("foreclosureChargePercent", l.foreclosureChargePercent)
+                        put("paidInstallmentsCsv", l.paidInstallmentsCsv)
                         put("notes", l.notes)
                     }
                 )
             }
             put("loans", loansArray)
+
+            val subsArray = JSONArray()
+            repository.getAllSubscriptionsOnce().forEach { s ->
+                subsArray.put(
+                    JSONObject().apply {
+                        put("name", s.name)
+                        put("amount", s.amount)
+                        put("billingCycle", s.billingCycle.name)
+                        s.linkedCardId?.let { put("oldLinkedCardId", it) }
+                        put("nextRenewalEpochDay", s.nextRenewalDate.toEpochDay())
+                        put("category", s.category)
+                        put("isActive", s.isActive)
+                        put("autoPay", s.autoPay)
+                        put("notes", s.notes)
+                    }
+                )
+            }
+            put("subscriptions", subsArray)
 
             val historyArray = JSONArray()
             repository.getAllPaymentHistoryOnce().forEach { h ->
@@ -270,7 +301,14 @@ object VaultBackupManager {
                         domesticLoungeUsed = c.optInt("domesticLoungeUsed", 0),
                         intlLoungeTotal = c.optInt("intlLoungeTotal", 0),
                         intlLoungeUsed = c.optInt("intlLoungeUsed", 0),
-                        loungeResetPeriod = c.optString("loungeResetPeriod", "Quarterly")
+                        loungeResetPeriod = c.optString("loungeResetPeriod", "Quarterly"),
+                        forexMarkupPercent = c.optDouble("forexMarkupPercent", 3.5),
+                        monthlySpendCap = c.optDouble("monthlySpendCap", 0.0),
+                        currentMonthSpend = c.optDouble("currentMonthSpend", 0.0),
+                        spendCapYearMonth = c.optString("spendCapYearMonth"),
+                        annualCashbackEarned = c.optDouble("annualCashbackEarned", 0.0),
+                        domesticLoungeValueInr = c.optDouble("domesticLoungeValueInr", 1000.0),
+                        intlLoungeValueInr = c.optDouble("intlLoungeValueInr", 2500.0)
                     )
                 )
                 if (oldId > 0L) cardIdMap[oldId] = newId
@@ -298,6 +336,8 @@ object VaultBackupManager {
                         paidMonths = e.optInt("paidMonths", 0),
                         remainingMonths = e.getInt("remainingMonths"),
                         lastPaidYearMonth = if (e.has("lastPaidYearMonth")) e.getString("lastPaidYearMonth") else null,
+                        foreclosureChargePercent = e.optDouble("foreclosureChargePercent", 3.0),
+                        paidInstallmentsCsv = e.optString("paidInstallmentsCsv"),
                         notes = e.optString("notes")
                     )
                 )
@@ -330,10 +370,35 @@ object VaultBackupManager {
                         remainingMonths = rem,
                         outstandingBalance = l.getDouble("outstandingBalance"),
                         lastPaidYearMonth = if (l.has("lastPaidYearMonth")) l.getString("lastPaidYearMonth") else null,
+                        foreclosureChargePercent = l.optDouble("foreclosureChargePercent", 2.0),
+                        paidInstallmentsCsv = l.optString("paidInstallmentsCsv"),
                         notes = l.optString("notes")
                     )
                 )
                 loansCount++
+            }
+        }
+
+        var subsCount = 0
+        val subs = json.optJSONArray("subscriptions")
+        if (subs != null) {
+            for (i in 0 until subs.length()) {
+                val s = subs.getJSONObject(i)
+                val mappedLinked = if (s.has("oldLinkedCardId")) cardIdMap[s.getLong("oldLinkedCardId")] else null
+                repository.saveSubscription(
+                    Subscription(
+                        name = s.getString("name"),
+                        amount = s.getDouble("amount"),
+                        billingCycle = SubscriptionCycle.fromKey(s.optString("billingCycle")),
+                        linkedCardId = mappedLinked,
+                        nextRenewalDate = LocalDate.ofEpochDay(s.getLong("nextRenewalEpochDay")),
+                        category = s.optString("category", "Entertainment"),
+                        isActive = s.optBoolean("isActive", true),
+                        autoPay = s.optBoolean("autoPay", true),
+                        notes = s.optString("notes")
+                    )
+                )
+                subsCount++
             }
         }
 
@@ -356,6 +421,6 @@ object VaultBackupManager {
             }
         }
 
-        return "Restored $cardsCount card(s), $emisCount EMI(s), $loansCount loan(s)"
+        return "Restored $cardsCount card(s), $emisCount EMI(s), $loansCount loan(s), $subsCount sub(s)"
     }
 }

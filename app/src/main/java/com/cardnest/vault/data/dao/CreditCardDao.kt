@@ -134,6 +134,36 @@ interface CreditCardDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
+    @Query(
+        """
+        UPDATE credit_cards
+        SET current_month_spend = :monthSpend,
+            spend_cap_year_month = :yearMonth,
+            updated_at_epoch_ms = :updatedAt
+        WHERE id = :cardId
+        """
+    )
+    suspend fun updateMonthlySpend(
+        cardId: Long,
+        monthSpend: Double,
+        yearMonth: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query(
+        """
+        UPDATE credit_cards
+        SET annual_cashback_earned = :cashback,
+            updated_at_epoch_ms = :updatedAt
+        WHERE id = :cardId
+        """
+    )
+    suspend fun updateAnnualCashback(
+        cardId: Long,
+        cashback: Double,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
     @Query("DELETE FROM credit_cards")
     suspend fun deleteAllCards()
 }

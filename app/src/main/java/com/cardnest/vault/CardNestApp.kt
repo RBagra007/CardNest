@@ -42,7 +42,8 @@ class AppContainer(private val application: Application) {
             emiDao = database.emiReminderDao(),
             bankDao = database.bankDao(),
             loanDao = database.loanDao(),
-            historyDao = database.paymentHistoryDao()
+            historyDao = database.paymentHistoryDao(),
+            subscriptionDao = database.subscriptionDao()
         )
     }
 
@@ -62,6 +63,12 @@ class CardNestApp : Application() {
         container = AppContainer(this)
         container.autoLockManager.attach()
         NotificationHelper.createChannels(this)
-        ReminderScheduler.scheduleDailyReminders(this)
+        val settings = container.appPreferences.getSettingsSnapshot()
+        ReminderScheduler.scheduleDailyReminders(
+            this,
+            hour = settings.reminderHour,
+            minute = settings.reminderMinute
+        )
+        com.cardnest.vault.worker.AutoBackupScheduler.schedule(this, settings.autoBackupFrequency)
     }
 }

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_card"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_vault"
+        android:shortcutShortLabel="@string/shortcut_add_card"
+        android:shortcutLongLabel="@string/shortcut_add_card">
+        <intent
+            android:action="com.cardnest.vault.SHORTCUT_ADD_CARD"
+            android:targetPackage="com.cardnest.vault"
+            android:targetClass="com.cardnest.vault.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="scan_card"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_vault"
+        android:shortcutShortLabel="@string/shortcut_scan_card"
+        android:shortcutLongLabel="@string/shortcut_scan_card">
+        <intent
+            android:action="com.cardnest.vault.SHORTCUT_SCAN_CARD"
+            android:targetPackage="com.cardnest.vault"
+            android:targetClass="com.cardnest.vault.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="upcoming_bills"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_vault"
+        android:shortcutShortLabel="@string/shortcut_upcoming_bills"
+        android:shortcutLongLabel="@string/shortcut_upcoming_bills">
+        <intent
+            android:action="com.cardnest.vault.SHORTCUT_UPCOMING_BILLS"
+            android:targetPackage="com.cardnest.vault"
+            android:targetClass="com.cardnest.vault.MainActivity" />
+    </shortcut>
+</shortcuts>

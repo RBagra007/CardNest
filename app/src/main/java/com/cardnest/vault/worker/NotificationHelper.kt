@@ -22,6 +22,9 @@ object NotificationHelper {
 
     const val EXTRA_CARD_ID = "extra_card_id"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+    const val EXTRA_CHANNEL_ID = "extra_channel_id"
+    const val EXTRA_TITLE = "extra_title"
+    const val EXTRA_BODY = "extra_body"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -93,20 +96,30 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val snoozeIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 80_000,
+            Intent(context, SnoozeReminderReceiver::class.java).apply {
+                putExtra(EXTRA_CARD_ID, cardId)
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(EXTRA_CHANNEL_ID, CHANNEL_BILL_DUE)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_BODY, body)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_BILL_DUE)
             .setSmallIcon(R.drawable.ic_stat_vault)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE) // Hide sensitive text on lock screen
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(openAppIntent)
             .setAutoCancel(true)
-            .addAction(
-                0,
-                context.getString(R.string.action_mark_paid),
-                markPaidIntent
-            )
+            .addAction(0, context.getString(R.string.action_mark_paid), markPaidIntent)
+            .addAction(0, "Snooze 1d", snoozeIntent)
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
@@ -132,6 +145,19 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val snoozeIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 80_000,
+            Intent(context, SnoozeReminderReceiver::class.java).apply {
+                putExtra(EXTRA_CARD_ID, cardId)
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(EXTRA_CHANNEL_ID, channelId)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_BODY, body)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_vault)
             .setContentTitle(title)
@@ -141,6 +167,7 @@ object NotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(openAppIntent)
             .setAutoCancel(true)
+            .addAction(0, "Snooze 1d", snoozeIntent)
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)

@@ -155,7 +155,7 @@ fun LockScreen(
                         )
                     ) {
                         Text(
-                            text = "Open Vault",
+                            text = com.cardnest.vault.ui.i18n.LocalAppStrings.current.unlockVault,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )

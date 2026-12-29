@@ -62,8 +62,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cardnest.vault.domain.model.AppLanguage
+import com.cardnest.vault.domain.model.AutoBackupFrequency
 import com.cardnest.vault.domain.model.ThemeMode
 import com.cardnest.vault.security.AutoLockTimeout
+import com.cardnest.vault.ui.i18n.LocalAppStrings
 import com.cardnest.vault.ui.theme.EmeraldPrimary
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -75,11 +78,13 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var showWipeConfirm by remember { mutableStateOf(false) }
+    var showAutoBackupPwdDialog by remember { mutableStateOf(false) }
     var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -105,13 +110,25 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> pendingRestoreUri = uri }
 
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri -> uri?.let { viewModel.exportPdfReport(context, it) } }
+
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> uri?.let { viewModel.exportCsvReport(context, it) } }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> uri?.let { viewModel.setAutoBackupFolderUri(context, it) } }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings & Security") },
+                title = { Text("${strings.settings} & Security") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.back)
                     }
                 }
             )
@@ -126,8 +143,8 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Theme Selection
-            SettingsCard(title = "Appearance") {
+            // Theme & Language Selection
+            SettingsCard(title = "Appearance & ${strings.language}") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -137,6 +154,20 @@ fun SettingsScreen(
                             selected = settings.themeMode == mode,
                             onClick = { viewModel.setThemeMode(mode) },
                             label = { Text(mode.label.substringBefore(' ')) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        FilterChip(
+                            selected = settings.appLanguage == lang,
+                            onClick = { viewModel.setAppLanguage(lang) },
+                            label = { Text(lang.label) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -204,7 +235,7 @@ fun SettingsScreen(
             // Password-Protected Encrypted Local Backup & Restore (.cardnest)
             SettingsCard(title = "Encrypted Backup & Restore") {
                 Text(
-                    text = "Export a password-protected AES-256-GCM `.cardnest` backup file to your device (cards, banks, variants, EMIs, loans & history). Restores cleanly on a new phone.",
+                    text = "Export a password-protected AES-256-GCM `.cardnest` backup file to your device (cards, banks, variants, EMIs, loans, subscriptions & history). Restores cleanly on a new phone.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -234,8 +265,110 @@ fun SettingsScreen(
                 }
             }
 
+            // Auto Scheduled Encrypted Local Backup
+            SettingsCard(title = strings.autoBackup) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AutoBackupFrequency.entries.forEach { freq ->
+                        FilterChip(
+                            selected = settings.autoBackupFrequency == freq,
+                            onClick = { viewModel.setAutoBackupFrequency(context, freq) },
+                            label = { Text(freq.label) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { folderPickerLauncher.launch(null) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text(if (settings.autoBackupFolderUri.isBlank()) "Pick Folder" else "Change Folder") }
+                    OutlinedButton(
+                        onClick = { showAutoBackupPwdDialog = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text(if (settings.hasAutoBackupPassword) "Update Password" else "Set Password") }
+                }
+                if (settings.autoBackupLastEpochMs > 0L) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Last auto-backup: ${java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(settings.autoBackupLastEpochMs))}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { viewModel.runAutoBackupNow(context) },
+                    enabled = settings.autoBackupFolderUri.isNotBlank() && settings.hasAutoBackupPassword,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text(strings.runBackupNow) }
+            }
+
+            // Offline PDF & CSV Summary Report Export
+            SettingsCard(title = "Offline Reports (Masked • No CVV)") {
+                Text(
+                    text = "Export a privacy-safe summary report (masked last 4 digits only) to PDF or CSV.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { pdfExportLauncher.launch("CardNest-Report-${java.time.LocalDate.now()}.pdf") },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("PDF Report") }
+                    OutlinedButton(
+                        onClick = { csvExportLauncher.launch("CardNest-Report-${java.time.LocalDate.now()}.csv") },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("CSV Report") }
+                }
+            }
+
             // Local Notification Preferences
             SettingsCard(title = "Local Reminders (Offline)") {
+                OutlinedButton(
+                    onClick = {
+                        android.app.TimePickerDialog(
+                            context,
+                            { _, hour, minute -> viewModel.setReminderTime(context, hour, minute) },
+                            settings.reminderHour,
+                            settings.reminderMinute,
+                            false
+                        ).show()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("${strings.notificationTime}: %02d:%02d".format(settings.reminderHour, settings.reminderMinute))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                SwitchRow(
+                    title = "Subscription Renewal Alerts",
+                    subtitle = "3 days, 1 day before, and on renewal date.",
+                    checked = settings.subscriptionRemindersEnabled,
+                    onCheckedChange = viewModel::setSubscriptionRemindersEnabled
+                )
+                SwitchRow(
+                    title = "Monthly Spend Cap Alerts",
+                    subtitle = "Local alert when card spend crosses 80% or 100% cap.",
+                    checked = settings.spendCapAlertsEnabled,
+                    onCheckedChange = viewModel::setSpendCapAlertsEnabled
+                )
+                Spacer(modifier = Modifier.height(4.dp))
                 SwitchRow(
                     title = "Bill Due Reminders",
                     subtitle = "Alerts 5 days before, 2 days before, and on due date.",
@@ -308,7 +441,7 @@ fun SettingsScreen(
             // About & Developer Credit
             SettingsCard(title = "About CardNest") {
                 Text(
-                    text = "CardNest v2.1.0 — Offline Encrypted Vault",
+                    text = "CardNest v3.0.0 — Offline Encrypted Vault",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -326,7 +459,7 @@ fun SettingsScreen(
                                 Intent.ACTION_SENDTO,
                                 Uri.parse("mailto:mehta.raman1991@gmail.com")
                             ).apply {
-                                putExtra(Intent.EXTRA_SUBJECT, "CardNest v2.1.0 Feedback")
+                                putExtra(Intent.EXTRA_SUBJECT, "CardNest v3.0.0 Feedback")
                             }
                             context.startActivity(emailIntent)
                         }
@@ -377,6 +510,18 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showAutoBackupPwdDialog) {
+        BackupPasswordDialog(
+            title = "Auto-Backup Password",
+            confirmLabel = "Save",
+            onDismiss = { showAutoBackupPwdDialog = false },
+            onConfirm = { password ->
+                showAutoBackupPwdDialog = false
+                viewModel.setAutoBackupPassword(password)
+            }
+        )
     }
 
     pendingExportUri?.let { uri ->

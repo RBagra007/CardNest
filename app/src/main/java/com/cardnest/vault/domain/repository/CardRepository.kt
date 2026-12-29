@@ -6,6 +6,7 @@ import com.cardnest.vault.domain.model.CreditCard
 import com.cardnest.vault.domain.model.EmiReminder
 import com.cardnest.vault.domain.model.Loan
 import com.cardnest.vault.domain.model.PaymentRecord
+import com.cardnest.vault.domain.model.Subscription
 import kotlinx.coroutines.flow.Flow
 
 interface CardRepository {
@@ -17,6 +18,8 @@ interface CardRepository {
     suspend fun deleteCard(cardId: Long)
     suspend fun updateBalances(cardId: Long, billedBalance: Double, unbilledBalance: Double)
     suspend fun updateAnnualSpendProgress(cardId: Long, annualSpend: Double)
+    suspend fun updateMonthlySpend(cardId: Long, monthSpend: Double, yearMonth: String)
+    suspend fun updateAnnualCashback(cardId: Long, cashback: Double)
     suspend fun updateLoungeUsed(cardId: Long, domesticUsed: Int, intlUsed: Int)
     suspend fun updateRewardPoints(cardId: Long, points: Long)
     suspend fun markBillPaidAndAdvanceCycle(cardId: Long): CreditCard?
@@ -32,6 +35,7 @@ interface CardRepository {
     suspend fun markEmiPaid(emiId: Long)
     suspend fun revertEmiUnpaid(emiId: Long)
     suspend fun resetEmiCompletelyUnpaid(emiId: Long)
+    suspend fun toggleEmiInstallment(emiId: Long, installmentNumber: Int)
 
     // Saved Banks & Card Variants master list
     suspend fun ensureDefaultBanksSeeded()
@@ -50,6 +54,16 @@ interface CardRepository {
     suspend fun markLoanEmiPaid(loanId: Long)
     suspend fun revertLoanEmiUnpaid(loanId: Long)
     suspend fun resetLoanCompletelyUnpaid(loanId: Long)
+    suspend fun toggleLoanInstallment(loanId: Long, installmentNumber: Int)
+
+    // Recurring Subscriptions
+    fun observeAllSubscriptions(): Flow<List<Subscription>>
+    suspend fun getAllActiveSubscriptionsOnce(): List<Subscription>
+    suspend fun getAllSubscriptionsOnce(): List<Subscription>
+    suspend fun saveSubscription(subscription: Subscription): Long
+    suspend fun deleteSubscription(subscriptionId: Long)
+    suspend fun markSubscriptionRenewed(subscriptionId: Long)
+    suspend fun setSubscriptionActive(subscriptionId: Long, active: Boolean)
 
     // Payment History Log
     fun observePaymentHistory(): Flow<List<PaymentRecord>>

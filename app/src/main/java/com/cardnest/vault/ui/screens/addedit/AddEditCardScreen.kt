@@ -678,6 +678,52 @@ fun AddEditCardScreen(
                 }
             }
 
+            SectionTitle("Forex, Spend Cap & ROI Values")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = state.forexMarkupPercent,
+                    onValueChange = viewModel::updateForexMarkup,
+                    label = { Text("Forex Markup (%)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = state.monthlySpendCap,
+                    onValueChange = viewModel::updateMonthlySpendCap,
+                    label = { Text("Monthly Cap (₹)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            OutlinedTextField(
+                value = state.annualCashbackEarned,
+                onValueChange = viewModel::updateAnnualCashbackEarned,
+                label = { Text("Annual Cashback Earned (₹)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = state.domesticLoungeValueInr,
+                    onValueChange = viewModel::updateDomesticLoungeValue,
+                    label = { Text("Dom. Lounge ₹/visit") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = state.intlLoungeValueInr,
+                    onValueChange = viewModel::updateIntlLoungeValue,
+                    label = { Text("Intl Lounge ₹/visit") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
             if (!state.errorMessage.isNullOrBlank()) {
                 Text(
                     text = state.errorMessage.orEmpty(),

@@ -61,6 +61,11 @@ data class AddEditCardUiState(
     val domesticLoungeTotal: String = "0",
     val intlLoungeTotal: String = "0",
     val loungeResetPeriod: String = "Quarterly",
+    val forexMarkupPercent: String = "3.5",
+    val monthlySpendCap: String = "0",
+    val annualCashbackEarned: String = "0",
+    val domesticLoungeValueInr: String = "1000",
+    val intlLoungeValueInr: String = "2500",
     val luhnWarning: Boolean = false,
     val errorMessage: String? = null,
     val isSaving: Boolean = false,
@@ -156,7 +161,12 @@ class AddEditCardViewModel(
                     rewardExpiryDateText = card.rewardExpiryDate?.format(DateTimeFormatter.ISO_LOCAL_DATE).orEmpty(),
                     domesticLoungeTotal = card.domesticLoungeTotal.toString(),
                     intlLoungeTotal = card.intlLoungeTotal.toString(),
-                    loungeResetPeriod = card.loungeResetPeriod
+                    loungeResetPeriod = card.loungeResetPeriod,
+                    forexMarkupPercent = card.forexMarkupPercent.toString(),
+                    monthlySpendCap = stripZeroDecimal(card.monthlySpendCap),
+                    annualCashbackEarned = stripZeroDecimal(card.annualCashbackEarned),
+                    domesticLoungeValueInr = stripZeroDecimal(card.domesticLoungeValueInr),
+                    intlLoungeValueInr = stripZeroDecimal(card.intlLoungeValueInr)
                 )
             }
         }
@@ -302,6 +312,11 @@ class AddEditCardViewModel(
     fun updateDomesticLoungeTotal(raw: String) = _uiState.update { it.copy(domesticLoungeTotal = raw.filter(Char::isDigit).take(2)) }
     fun updateIntlLoungeTotal(raw: String) = _uiState.update { it.copy(intlLoungeTotal = raw.filter(Char::isDigit).take(2)) }
     fun updateLoungeResetPeriod(value: String) = _uiState.update { it.copy(loungeResetPeriod = value) }
+    fun updateForexMarkup(raw: String) = _uiState.update { it.copy(forexMarkupPercent = raw.filter { c -> c.isDigit() || c == '.' }) }
+    fun updateMonthlySpendCap(raw: String) = _uiState.update { it.copy(monthlySpendCap = raw.filter { c -> c.isDigit() || c == '.' }) }
+    fun updateAnnualCashbackEarned(raw: String) = _uiState.update { it.copy(annualCashbackEarned = raw.filter { c -> c.isDigit() || c == '.' }) }
+    fun updateDomesticLoungeValue(raw: String) = _uiState.update { it.copy(domesticLoungeValueInr = raw.filter { c -> c.isDigit() || c == '.' }) }
+    fun updateIntlLoungeValue(raw: String) = _uiState.update { it.copy(intlLoungeValueInr = raw.filter { c -> c.isDigit() || c == '.' }) }
 
     fun saveCard() {
         val state = _uiState.value
@@ -441,7 +456,14 @@ class AddEditCardViewModel(
                 domesticLoungeUsed = existing?.domesticLoungeUsed ?: 0,
                 intlLoungeTotal = state.intlLoungeTotal.toIntOrNull() ?: 0,
                 intlLoungeUsed = existing?.intlLoungeUsed ?: 0,
-                loungeResetPeriod = state.loungeResetPeriod
+                loungeResetPeriod = state.loungeResetPeriod,
+                forexMarkupPercent = state.forexMarkupPercent.toDoubleOrNull()?.coerceIn(0.0, 10.0) ?: 3.5,
+                monthlySpendCap = state.monthlySpendCap.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                currentMonthSpend = existing?.currentMonthSpend ?: 0.0,
+                spendCapYearMonth = existing?.spendCapYearMonth.orEmpty(),
+                annualCashbackEarned = state.annualCashbackEarned.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                domesticLoungeValueInr = state.domesticLoungeValueInr.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1000.0,
+                intlLoungeValueInr = state.intlLoungeValueInr.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 2500.0
             )
 
             repository.saveCard(card)

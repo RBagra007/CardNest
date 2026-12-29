@@ -36,8 +36,13 @@ data class Loan(
     val remainingMonths: Int,
     val outstandingBalance: Double,
     val lastPaidYearMonth: String? = null,
+    val foreclosureChargePercent: Double = 2.0,
+    val paidInstallmentsCsv: String = "",
     val notes: String = ""
 ) {
+    val paidInstallmentsSet: Set<Int>
+        get() = FinanceCalculators.parsePaidInstallmentsCsv(paidInstallmentsCsv)
+
     val effectiveTotalMonths: Int get() = maxOf(1, totalMonths, paidMonths + remainingMonths)
 
     val effectivePaidMonths: Int

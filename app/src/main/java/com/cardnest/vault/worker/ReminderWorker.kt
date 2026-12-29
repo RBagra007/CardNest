@@ -95,6 +95,48 @@ class ReminderWorker(
             }
         }
 
+        if (settings.subscriptionRemindersEnabled) {
+            val activeSubs = repository.getAllActiveSubscriptionsOnce()
+            activeSubs.forEach { sub ->
+                val daysLeft = BillingCycleCalculator.daysUntil(sub.nextRenewalDate, today)
+                if (daysLeft == 3L || daysLeft == 1L || daysLeft == 0L) {
+                    val title = if (daysLeft == 0L) {
+                        "Subscription renews today: ${sub.name}"
+                    } else {
+                        "Subscription renews in ${daysLeft}d: ${sub.name}"
+                    }
+                    NotificationHelper.postGeneralReminder(
+                        context = applicationContext,
+                        channelId = NotificationHelper.CHANNEL_EXPIRY_FEE,
+                        notificationId = SUB_NOTIFICATION_BASE + sub.id.toInt(),
+                        cardId = sub.linkedCardId ?: -1L,
+                        title = title,
+                        body = "${currency.format(sub.amount)} (${sub.billingCycle.label}) • ${sub.category}."
+                    )
+                }
+            }
+        }
+
+        if (settings.spendCapAlertsEnabled) {
+            cards.forEach { card ->
+                if (card.hasSpendCap && (card.isSpendCapWarning || card.isSpendCapExceeded)) {
+                    val title = if (card.isSpendCapExceeded) {
+                        "Spend cap exceeded: ${card.nickname}"
+                    } else {
+                        "Spend cap alert (${card.spendCapPercent.toInt()}%): ${card.nickname}"
+                    }
+                    NotificationHelper.postGeneralReminder(
+                        context = applicationContext,
+                        channelId = NotificationHelper.CHANNEL_BILL_DUE,
+                        notificationId = SPEND_CAP_NOTIFICATION_BASE + card.id.toInt(),
+                        cardId = card.id,
+                        title = title,
+                        body = "${currency.format(card.effectiveCurrentMonthSpend)} / ${currency.format(card.monthlySpendCap)} spent this month on ••${card.lastFour}."
+                    )
+                }
+            }
+        }
+
         return Result.success()
     }
 
@@ -234,5 +276,7 @@ class ReminderWorker(
         private const val EMI_NOTIFICATION_BASE = 40_000
         private const val LOAN_NOTIFICATION_BASE = 60_000
         private const val REWARD_EXPIRY_NOTIFICATION_BASE = 70_000
+        private const val SUB_NOTIFICATION_BASE = 80_000
+        private const val SPEND_CAP_NOTIFICATION_BASE = 90_000
     }
 }

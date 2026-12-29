@@ -128,6 +128,12 @@ fun CashflowScreen(
                     text = { Text("Rewards") },
                     icon = { Icon(Icons.Rounded.Stars, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
+                Tab(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    text = { Text("ROI/Forex") },
+                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                )
             }
 
             when (selectedTab) {
@@ -138,6 +144,7 @@ fun CashflowScreen(
                 )
                 1 -> HistoryTab(state = state)
                 2 -> RewardsByCategoryTab(state = state, onCardClick = onCardClick)
+                3 -> RoiAndForexTab(cards = state.cards, onCardClick = onCardClick)
             }
         }
     }
@@ -475,3 +482,137 @@ private fun OfflineSmsParserDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
 }
+
+@Composable
+private fun RoiAndForexTab(
+    cards: List<CreditCard>,
+    onCardClick: (Long) -> Unit
+) {
+    var forexAmountText by remember { mutableStateOf("50000") }
+    val forexAmount = forexAmountText.toDoubleOrNull() ?: 0.0
+    val forexQuotes = remember(cards, forexAmount) {
+        com.cardnest.vault.domain.model.FinanceCalculators.compareForexCards(cards, forexAmount)
+    }
+    val roiRankings = remember(cards) {
+        cards.map { it.roiSummary }.sortedByDescending { it.netAnnualValue }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        com.cardnest.vault.ui.i18n.LocalAppStrings.current.internationalForexHelper,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(
+                        value = forexAmountText,
+                        onValueChange = { forexAmountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("International Spend Amount (₹)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (forexQuotes.isEmpty()) {
+                        Text(
+                            "Add active cards to compare forex markup fees.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        forexQuotes.forEachIndexed { idx, q ->
+                            val isBest = idx == 0
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isBest) {
+                                    EmeraldPrimary.copy(alpha = 0.12f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onCardClick(q.card.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            (if (isBest) "★ Best: " else "") + "${q.card.nickname} (••${q.card.lastFour})",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "Markup %.2f%% + 18%% GST = ${Formatters.currency(q.totalExtraFee)} extra".format(q.markupPercent),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        Formatters.currency(q.totalPayable),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isBest) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                com.cardnest.vault.ui.i18n.LocalAppStrings.current.cardNetValueRoi,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        items(roiRankings, key = { it.cardId }) { roi ->
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onCardClick(roi.cardId) }
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(roi.cardName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            Formatters.currency(roi.netAnnualValue),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (roi.netAnnualValue >= 0.0 || roi.isFeeWaived) EmeraldPrimary else UtilizationAmber
+                        )
+                    }
+                    Text(
+                        "Benefits ${Formatters.currency(roi.totalBenefits)} − Fee+GST ${Formatters.currency(roi.effectiveFeeWithGst)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        roi.recommendation.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (roi.netAnnualValue >= 0.0 || roi.isFeeWaived) EmeraldPrimary else UtilizationAmber
+                    )
+                }
+            }
+        }
+    }
+}
+

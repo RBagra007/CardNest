@@ -103,6 +103,8 @@ fun CardDetailScreen(
     var showAddEmiDialog by remember { mutableStateOf(false) }
     var emiToEdit by remember { mutableStateOf<EmiReminder?>(null) }
     var emiToResetUnpaid by remember { mutableStateOf<EmiReminder?>(null) }
+    var emiForScheduleId by remember { mutableStateOf<Long?>(null) }
+    var showCashbackDialog by remember { mutableStateOf(false) }
     var showMarkBillUnpaidDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -569,6 +571,74 @@ fun CardDetailScreen(
                 }
             }
 
+            // Net-Value (ROI), Forex Markup & Monthly Spending Cap
+            val roi = card.roiSummary
+            DetailSectionCard(
+                title = "Net-Value (ROI) & Forex",
+                actionLabel = "Edit Cashback",
+                onAction = { showCashbackDialog = true }
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Benefits / yr", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(Formatters.currency(roi.totalBenefits), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Pts ${Formatters.currency(roi.rewardsValue)} • CB ${Formatters.currency(roi.cashbackValue)} • Lounge ${Formatters.currency(roi.loungeValue)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Fee + 18% GST", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (roi.isFeeWaived) "₹0 (Waived/LTF)" else Formatters.currency(roi.effectiveFeeWithGst),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Net Value: ${Formatters.currency(roi.netAnnualValue)} • ${roi.recommendation.label}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (roi.netAnnualValue >= 0.0 || roi.isFeeWaived) EmeraldPrimary else UtilizationAmber
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Forex Markup: %.2f%% (+18%% GST = %.2f%% effective)".format(
+                        card.forexMarkupPercent,
+                        card.forexMarkupPercent * 1.18
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (card.hasSpendCap) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Monthly Spending Cap: ${Formatters.currency(card.effectiveCurrentMonthSpend)} / ${Formatters.currency(card.monthlySpendCap)} (${card.spendCapPercent.toInt()}%)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when {
+                            card.isSpendCapExceeded -> MaterialTheme.colorScheme.error
+                            card.isSpendCapWarning -> UtilizationAmber
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { card.spendCapRatio },
+                        modifier = Modifier.fillMaxWidth().height(7.dp),
+                        color = when {
+                            card.isSpendCapExceeded -> MaterialTheme.colorScheme.error
+                            card.isSpendCapWarning -> UtilizationAmber
+                            else -> EmeraldPrimary
+                        }
+                    )
+                }
+            }
+
             // EMI Tracker
             DetailSectionCard(
                 title = "Active EMIs (${state.emis.size})",
@@ -588,6 +658,7 @@ fun CardDetailScreen(
                             onMarkPaid = { viewModel.markEmiPaid(emi) },
                             onRevertUnpaidOne = { viewModel.revertEmiUnpaid(emi) },
                             onResetAllUnpaid = { emiToResetUnpaid = emi },
+                            onOpenSchedule = { emiForScheduleId = emi.id },
                             onEdit = { emiToEdit = emi },
                             onDelete = { viewModel.deleteEmi(emi.id) }
                         )
@@ -688,6 +759,57 @@ fun CardDetailScreen(
         )
     }
 
+    emiForScheduleId?.let { id ->
+        val liveEmi = state.emis.firstOrNull { it.id == id }
+        if (liveEmi != null) {
+            com.cardnest.vault.ui.components.InstallmentScheduleDialog(
+                title = liveEmi.name,
+                totalMonths = liveEmi.effectiveTotalMonths,
+                monthlyEmi = liveEmi.monthlyAmount,
+                principalAmount = liveEmi.principalAmount,
+                annualInterestRatePercent = liveEmi.interestRatePercent,
+                firstEmiDate = liveEmi.firstEmiDate,
+                dueDay = liveEmi.dueDay,
+                paidInstallmentsCsv = liveEmi.paidInstallmentsCsv,
+                fallbackPaidCount = liveEmi.effectivePaidMonths,
+                initialForeclosurePercent = liveEmi.foreclosureChargePercent,
+                onToggleInstallment = { num -> viewModel.toggleEmiInstallment(liveEmi, num) },
+                onDismiss = { emiForScheduleId = null }
+            )
+        } else {
+            emiForScheduleId = null
+        }
+    }
+
+    if (showCashbackDialog && state.card != null) {
+        var cbText by remember { mutableStateOf(state.card!!.annualCashbackEarned.toLong().toString()) }
+        AlertDialog(
+            onDismissRequest = { showCashbackDialog = false },
+            title = { Text("Annual Cashback & Savings") },
+            text = {
+                OutlinedTextField(
+                    value = cbText,
+                    onValueChange = { cbText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Total Cashback / Statement Credits (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateAnnualCashback(cbText.toDoubleOrNull() ?: 0.0)
+                        showCashbackDialog = false
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCashbackDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showMarkBillUnpaidDialog && state.card != null) {
         MarkBillUnpaidDialog(
             card = state.card!!,
@@ -784,6 +906,7 @@ private fun EmiRow(
     onMarkPaid: () -> Unit,
     onRevertUnpaidOne: () -> Unit,
     onResetAllUnpaid: () -> Unit,
+    onOpenSchedule: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -861,7 +984,15 @@ private fun EmiRow(
                 Text(emi.notes, style = MaterialTheme.typography.bodyMedium)
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            TextButton(
+                onClick = onOpenSchedule,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Text("Schedule & Foreclosure (+ GST)", style = MaterialTheme.typography.labelLarge)
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

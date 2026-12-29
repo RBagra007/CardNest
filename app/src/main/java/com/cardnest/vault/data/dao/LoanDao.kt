@@ -59,11 +59,32 @@ interface LoanDao {
         SET paid_months = 0,
             remaining_months = total_months,
             outstanding_balance = principal_amount,
-            last_paid_year_month = NULL
+            last_paid_year_month = NULL,
+            paid_installments_csv = ''
         WHERE id = :loanId
         """
     )
     suspend fun resetLoanCompletelyUnpaid(loanId: Long)
+
+    @Query(
+        """
+        UPDATE loans
+        SET paid_months = :paidMonths,
+            remaining_months = :remainingMonths,
+            outstanding_balance = :outstandingBalance,
+            paid_installments_csv = :paidCsv,
+            last_paid_year_month = :lastPaidYm
+        WHERE id = :loanId
+        """
+    )
+    suspend fun updateInstallmentState(
+        loanId: Long,
+        paidMonths: Int,
+        remainingMonths: Int,
+        outstandingBalance: Double,
+        paidCsv: String,
+        lastPaidYm: String?
+    )
 
     @Query("DELETE FROM loans")
     suspend fun deleteAllLoans()

@@ -11,4 +11,8 @@
     <string name="channel_emi_name">EMI Reminders</string>
     <string name="channel_emi_desc">Monthly local alerts for active credit card EMIs.</string>
     <string name="action_mark_paid">Mark Bill Paid</string>
+    <string name="shortcut_add_card">Add Card</string>
+    <string name="shortcut_scan_card">Scan Card</string>
+    <string name="shortcut_upcoming_bills">Upcoming Bills</string>
+    <string name="tile_label">CardNest Vault</string>
 </resources>

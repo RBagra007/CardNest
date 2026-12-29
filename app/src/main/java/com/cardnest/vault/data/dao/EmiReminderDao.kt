@@ -66,11 +66,30 @@ interface EmiReminderDao {
         UPDATE emi_reminders
         SET paid_months = 0,
             remaining_months = total_months,
-            last_paid_year_month = NULL
+            last_paid_year_month = NULL,
+            paid_installments_csv = ''
         WHERE id = :emiId
         """
     )
     suspend fun resetEmiCompletelyUnpaid(emiId: Long)
+
+    @Query(
+        """
+        UPDATE emi_reminders
+        SET paid_months = :paidMonths,
+            remaining_months = :remainingMonths,
+            paid_installments_csv = :paidCsv,
+            last_paid_year_month = :lastPaidYm
+        WHERE id = :emiId
+        """
+    )
+    suspend fun updateInstallmentState(
+        emiId: Long,
+        paidMonths: Int,
+        remainingMonths: Int,
+        paidCsv: String,
+        lastPaidYm: String?
+    )
 
     @Query("DELETE FROM emi_reminders")
     suspend fun deleteAllEmis()

@@ -85,6 +85,7 @@ fun LoansScreen(
     var loanToEdit by remember { mutableStateOf<Loan?>(null) }
     var loanForCalculator by remember { mutableStateOf<Loan?>(null) }
     var loanToResetUnpaid by remember { mutableStateOf<Loan?>(null) }
+    var loanForScheduleId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg ->
@@ -206,12 +207,35 @@ fun LoansScreen(
                         onMarkPaid = { viewModel.markPaid(loan) },
                         onMarkUnpaidOne = { viewModel.markUnpaid(loan) },
                         onResetAllUnpaid = { loanToResetUnpaid = loan },
+                        onOpenSchedule = { loanForScheduleId = loan.id },
                         onCalculate = { loanForCalculator = loan },
                         onEdit = { loanToEdit = loan },
                         onDelete = { viewModel.deleteLoan(loan) }
                     )
                 }
             }
+        }
+    }
+
+    loanForScheduleId?.let { id ->
+        val liveLoan = state.loans.firstOrNull { it.id == id }
+        if (liveLoan != null) {
+            com.cardnest.vault.ui.components.InstallmentScheduleDialog(
+                title = liveLoan.name,
+                totalMonths = liveLoan.effectiveTotalMonths,
+                monthlyEmi = liveLoan.monthlyEmi,
+                principalAmount = liveLoan.principalAmount,
+                annualInterestRatePercent = liveLoan.interestRatePercent,
+                firstEmiDate = liveLoan.firstEmiDate,
+                dueDay = liveLoan.dueDay,
+                paidInstallmentsCsv = liveLoan.paidInstallmentsCsv,
+                fallbackPaidCount = liveLoan.effectivePaidMonths,
+                initialForeclosurePercent = liveLoan.foreclosureChargePercent,
+                onToggleInstallment = { num -> viewModel.toggleInstallment(liveLoan, num) },
+                onDismiss = { loanForScheduleId = null }
+            )
+        } else {
+            loanForScheduleId = null
         }
     }
 
@@ -279,6 +303,7 @@ private fun LoanItemCard(
     onMarkPaid: () -> Unit,
     onMarkUnpaidOne: () -> Unit,
     onResetAllUnpaid: () -> Unit,
+    onOpenSchedule: () -> Unit,
     onCalculate: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -382,7 +407,15 @@ private fun LoanItemCard(
                 Text(loan.notes, style = MaterialTheme.typography.bodyMedium)
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            TextButton(
+                onClick = onOpenSchedule,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Text("Schedule & Foreclosure (+ GST)", style = MaterialTheme.typography.labelLarge)
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

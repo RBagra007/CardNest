@@ -56,7 +56,17 @@ class CardDetailViewModel(
         viewModelScope.launch {
             val updatedTotal = current.annualSpendProgress + additionalAmount
             repository.updateAnnualSpendProgress(cardId, updatedTotal)
-            _events.emit("Added to annual spend progress")
+            val ym = java.time.YearMonth.now().toString()
+            val updatedMonthly = current.effectiveCurrentMonthSpend + additionalAmount
+            repository.updateMonthlySpend(cardId, updatedMonthly, ym)
+            _events.emit("Added to annual & monthly spend")
+        }
+    }
+
+    fun updateAnnualCashback(cashback: Double) {
+        viewModelScope.launch {
+            repository.updateAnnualCashback(cardId, cashback.coerceAtLeast(0.0))
+            _events.emit("Annual cashback updated")
         }
     }
 
@@ -143,6 +153,12 @@ class CardDetailViewModel(
         viewModelScope.launch {
             repository.resetEmiCompletelyUnpaid(emi.id)
             _events.emit("${emi.name} marked completely unpaid (0/${emi.effectiveTotalMonths} paid)")
+        }
+    }
+
+    fun toggleEmiInstallment(emi: EmiReminder, installmentNumber: Int) {
+        viewModelScope.launch {
+            repository.toggleEmiInstallment(emi.id, installmentNumber)
         }
     }
 

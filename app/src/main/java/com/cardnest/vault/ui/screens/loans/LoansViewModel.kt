@@ -96,6 +96,12 @@ class LoansViewModel(
         }
     }
 
+    fun toggleInstallment(loan: Loan, installmentNumber: Int) {
+        viewModelScope.launch {
+            repository.toggleLoanInstallment(loan.id, installmentNumber)
+        }
+    }
+
     class Factory(private val repository: CardRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

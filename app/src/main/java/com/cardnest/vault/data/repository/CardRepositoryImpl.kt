@@ -6,12 +6,14 @@ import com.cardnest.vault.data.dao.CreditCardDao
 import com.cardnest.vault.data.dao.EmiReminderDao
 import com.cardnest.vault.data.dao.LoanDao
 import com.cardnest.vault.data.dao.PaymentHistoryDao
+import com.cardnest.vault.data.dao.SubscriptionDao
 import com.cardnest.vault.data.entity.BankEntity
 import com.cardnest.vault.data.entity.BankVariantEntity
 import com.cardnest.vault.data.entity.CreditCardEntity
 import com.cardnest.vault.data.entity.EmiReminderEntity
 import com.cardnest.vault.data.entity.LoanEntity
 import com.cardnest.vault.data.entity.PaymentHistoryEntity
+import com.cardnest.vault.data.entity.SubscriptionEntity
 import com.cardnest.vault.domain.model.BankCardVariant
 import com.cardnest.vault.domain.model.BankProfile
 import com.cardnest.vault.domain.model.BillingCycleCalculator
@@ -19,10 +21,13 @@ import com.cardnest.vault.domain.model.CardColorPreset
 import com.cardnest.vault.domain.model.CardNetwork
 import com.cardnest.vault.domain.model.CreditCard
 import com.cardnest.vault.domain.model.EmiReminder
+import com.cardnest.vault.domain.model.FinanceCalculators
 import com.cardnest.vault.domain.model.Loan
 import com.cardnest.vault.domain.model.LoanType
 import com.cardnest.vault.domain.model.PaymentItemType
 import com.cardnest.vault.domain.model.PaymentRecord
+import com.cardnest.vault.domain.model.Subscription
+import com.cardnest.vault.domain.model.SubscriptionCycle
 import com.cardnest.vault.domain.repository.CardRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -34,7 +39,8 @@ class CardRepositoryImpl(
     private val emiDao: EmiReminderDao,
     private val bankDao: BankDao,
     private val loanDao: LoanDao,
-    private val historyDao: PaymentHistoryDao
+    private val historyDao: PaymentHistoryDao,
+    private val subscriptionDao: SubscriptionDao
 ) : CardRepository {
 
     override fun observeAllCards(): Flow<List<CreditCard>> {
@@ -103,6 +109,21 @@ class CardRepositoryImpl(
         cardDao.updateAnnualSpendProgress(
             cardId = cardId,
             annualSpend = annualSpend.coerceAtLeast(0.0)
+        )
+    }
+
+    override suspend fun updateMonthlySpend(cardId: Long, monthSpend: Double, yearMonth: String) {
+        cardDao.updateMonthlySpend(
+            cardId = cardId,
+            monthSpend = monthSpend.coerceAtLeast(0.0),
+            yearMonth = yearMonth
+        )
+    }
+
+    override suspend fun updateAnnualCashback(cardId: Long, cashback: Double) {
+        cardDao.updateAnnualCashback(
+            cardId = cardId,
+            cashback = cashback.coerceAtLeast(0.0)
         )
     }
 
@@ -242,6 +263,47 @@ class CardRepositoryImpl(
     override suspend fun resetEmiCompletelyUnpaid(emiId: Long) {
         emiDao.resetEmiCompletelyUnpaid(emiId)
         historyDao.deleteAllForRef(PaymentItemType.EMI.name, emiId)
+    }
+
+    override suspend fun toggleEmiInstallment(emiId: Long, installmentNumber: Int) {
+        val existing = emiDao.getEmiById(emiId) ?: return
+        val total = maxOf(1, existing.totalMonths, existing.paidMonths + existing.remainingMonths)
+        if (installmentNumber !in 1..total) return
+
+        val currentSet = FinanceCalculators.parsePaidInstallmentsCsv(existing.paidInstallmentsCsv).ifEmpty {
+            (1..existing.paidMonths.coerceIn(0, total)).toSet()
+        }.toMutableSet()
+
+        val wasPaid = currentSet.contains(installmentNumber)
+        if (wasPaid) {
+            currentSet.remove(installmentNumber)
+        } else {
+            currentSet.add(installmentNumber)
+        }
+        val paidCount = currentSet.size.coerceIn(0, total)
+        val remaining = (total - paidCount).coerceAtLeast(0)
+        val ym = YearMonth.now().toString()
+        emiDao.updateInstallmentState(
+            emiId = emiId,
+            paidMonths = paidCount,
+            remainingMonths = remaining,
+            paidCsv = FinanceCalculators.formatPaidInstallmentsCsv(currentSet),
+            lastPaidYm = if (!wasPaid) ym else existing.lastPaidYearMonth
+        )
+        if (!wasPaid) {
+            historyDao.insert(
+                PaymentHistoryEntity(
+                    itemType = PaymentItemType.EMI.name,
+                    refId = emiId,
+                    title = "${existing.name} (#$installmentNumber/$total)",
+                    subtitle = "Card EMI",
+                    amount = existing.monthlyAmount,
+                    paidEpochDay = LocalDate.now().toEpochDay(),
+                    dueEpochDay = null,
+                    wasOnTime = true
+                )
+            )
+        }
     }
 
     // ---- Saved Banks & Card Variants Master List ----
@@ -499,6 +561,111 @@ class CardRepositoryImpl(
         historyDao.deleteAllForRef(PaymentItemType.LOAN.name, loanId)
     }
 
+    override suspend fun toggleLoanInstallment(loanId: Long, installmentNumber: Int) {
+        val existing = loanDao.getLoanById(loanId) ?: return
+        val total = maxOf(1, existing.totalMonths, existing.paidMonths + existing.remainingMonths)
+        if (installmentNumber !in 1..total) return
+
+        val currentSet = FinanceCalculators.parsePaidInstallmentsCsv(existing.paidInstallmentsCsv).ifEmpty {
+            (1..existing.paidMonths.coerceIn(0, total)).toSet()
+        }.toMutableSet()
+
+        val wasPaid = currentSet.contains(installmentNumber)
+        if (wasPaid) {
+            currentSet.remove(installmentNumber)
+        } else {
+            currentSet.add(installmentNumber)
+        }
+        val paidCount = currentSet.size.coerceIn(0, total)
+        val remaining = (total - paidCount).coerceAtLeast(0)
+        val schedule = FinanceCalculators.buildInstallmentSchedule(
+            totalMonths = total,
+            monthlyEmi = existing.monthlyEmi,
+            principalAmount = existing.principalAmount,
+            annualInterestRatePercent = existing.interestRatePercent,
+            firstEmiDate = existing.firstEmiEpochDay?.let { LocalDate.ofEpochDay(it) },
+            dueDay = existing.dueDay,
+            paidSet = currentSet,
+            fallbackPaidCount = paidCount
+        )
+        val remainingPrincipal = schedule.filterNot { it.isPaid }.sumOf { it.principalPart }
+            .coerceIn(0.0, existing.principalAmount.coerceAtLeast(0.0))
+
+        val ym = YearMonth.now().toString()
+        loanDao.updateInstallmentState(
+            loanId = loanId,
+            paidMonths = paidCount,
+            remainingMonths = remaining,
+            outstandingBalance = remainingPrincipal,
+            paidCsv = FinanceCalculators.formatPaidInstallmentsCsv(currentSet),
+            lastPaidYm = if (!wasPaid) ym else existing.lastPaidYearMonth
+        )
+        if (!wasPaid) {
+            historyDao.insert(
+                PaymentHistoryEntity(
+                    itemType = PaymentItemType.LOAN.name,
+                    refId = loanId,
+                    title = "${existing.name} (#$installmentNumber/$total)",
+                    subtitle = existing.lenderName,
+                    amount = existing.monthlyEmi,
+                    paidEpochDay = LocalDate.now().toEpochDay(),
+                    dueEpochDay = null,
+                    wasOnTime = true
+                )
+            )
+        }
+    }
+
+    // ---- Recurring Subscriptions ----
+
+    override fun observeAllSubscriptions(): Flow<List<Subscription>> {
+        return subscriptionDao.observeAll().map { list -> list.map { it.toDomain() } }
+    }
+
+    override suspend fun getAllActiveSubscriptionsOnce(): List<Subscription> {
+        return subscriptionDao.getAllActiveOnce().map { it.toDomain() }
+    }
+
+    override suspend fun getAllSubscriptionsOnce(): List<Subscription> {
+        return subscriptionDao.getAllOnce().map { it.toDomain() }
+    }
+
+    override suspend fun saveSubscription(subscription: Subscription): Long {
+        val entity = subscription.toEntity()
+        return if (entity.id == 0L) {
+            subscriptionDao.insert(entity)
+        } else {
+            subscriptionDao.update(entity)
+            entity.id
+        }
+    }
+
+    override suspend fun deleteSubscription(subscriptionId: Long) {
+        subscriptionDao.deleteById(subscriptionId)
+    }
+
+    override suspend fun markSubscriptionRenewed(subscriptionId: Long) {
+        val existing = subscriptionDao.getById(subscriptionId)?.toDomain() ?: return
+        val nextDate = existing.advancedRenewalDate()
+        subscriptionDao.updateRenewalDate(subscriptionId, nextDate.toEpochDay())
+        historyDao.insert(
+            PaymentHistoryEntity(
+                itemType = PaymentItemType.BILL.name,
+                refId = subscriptionId,
+                title = "${existing.name} (Subscription)",
+                subtitle = existing.billingCycle.label,
+                amount = existing.amount,
+                paidEpochDay = LocalDate.now().toEpochDay(),
+                dueEpochDay = existing.nextRenewalDate.toEpochDay(),
+                wasOnTime = !LocalDate.now().isAfter(existing.nextRenewalDate)
+            )
+        )
+    }
+
+    override suspend fun setSubscriptionActive(subscriptionId: Long, active: Boolean) {
+        subscriptionDao.setActive(subscriptionId, active)
+    }
+
     // ---- Payment History ----
 
     override fun observePaymentHistory(): Flow<List<PaymentRecord>> {
@@ -529,6 +696,7 @@ class CardRepositoryImpl(
         historyDao.deleteAll()
         emiDao.deleteAllEmis()
         loanDao.deleteAllLoans()
+        subscriptionDao.getAllOnce().forEach { subscriptionDao.deleteById(it.id) }
         cardDao.deleteAllCards()
         bankDao.deleteAllVariants()
         bankDao.deleteAllBanks()
@@ -613,7 +781,14 @@ class CardRepositoryImpl(
         domesticLoungeUsed = domesticLoungeUsed,
         intlLoungeTotal = intlLoungeTotal,
         intlLoungeUsed = intlLoungeUsed,
-        loungeResetPeriod = loungeResetPeriod
+        loungeResetPeriod = loungeResetPeriod,
+        forexMarkupPercent = forexMarkupPercent,
+        monthlySpendCap = monthlySpendCap,
+        currentMonthSpend = currentMonthSpend,
+        spendCapYearMonth = spendCapYearMonth,
+        annualCashbackEarned = annualCashbackEarned,
+        domesticLoungeValueInr = domesticLoungeValueInr,
+        intlLoungeValueInr = intlLoungeValueInr
     )
 
     private fun CreditCard.toEntity(): CreditCardEntity = CreditCardEntity(
@@ -659,6 +834,13 @@ class CardRepositoryImpl(
         intlLoungeTotal = intlLoungeTotal.coerceAtLeast(0),
         intlLoungeUsed = intlLoungeUsed.coerceAtLeast(0),
         loungeResetPeriod = loungeResetPeriod.trim().ifBlank { "Quarterly" },
+        forexMarkupPercent = forexMarkupPercent.coerceIn(0.0, 10.0),
+        monthlySpendCap = monthlySpendCap.coerceAtLeast(0.0),
+        currentMonthSpend = currentMonthSpend.coerceAtLeast(0.0),
+        spendCapYearMonth = spendCapYearMonth,
+        annualCashbackEarned = annualCashbackEarned.coerceAtLeast(0.0),
+        domesticLoungeValueInr = domesticLoungeValueInr.coerceAtLeast(0.0),
+        intlLoungeValueInr = intlLoungeValueInr.coerceAtLeast(0.0),
         updatedAtEpochMs = System.currentTimeMillis()
     )
 
@@ -688,6 +870,8 @@ class CardRepositoryImpl(
         paidMonths = paidMonths.coerceAtLeast(0),
         remainingMonths = remainingMonths.coerceAtLeast(0),
         lastPaidYearMonth = lastPaidYearMonth,
+        foreclosureChargePercent = foreclosureChargePercent,
+        paidInstallmentsCsv = paidInstallmentsCsv,
         notes = notes
     )
 
@@ -709,6 +893,8 @@ class CardRepositoryImpl(
             paidMonths = safePaid,
             remainingMonths = safeRemaining,
             lastPaidYearMonth = lastPaidYearMonth,
+            foreclosureChargePercent = foreclosureChargePercent.coerceIn(0.0, 20.0),
+            paidInstallmentsCsv = paidInstallmentsCsv,
             notes = notes.trim()
         )
     }
@@ -730,6 +916,8 @@ class CardRepositoryImpl(
         remainingMonths = remainingMonths.coerceAtLeast(0),
         outstandingBalance = outstandingBalance,
         lastPaidYearMonth = lastPaidYearMonth,
+        foreclosureChargePercent = foreclosureChargePercent,
+        paidInstallmentsCsv = paidInstallmentsCsv,
         notes = notes
     )
 
@@ -754,7 +942,35 @@ class CardRepositoryImpl(
             remainingMonths = safeRemaining,
             outstandingBalance = outstandingBalance.coerceAtLeast(0.0),
             lastPaidYearMonth = lastPaidYearMonth,
+            foreclosureChargePercent = foreclosureChargePercent.coerceIn(0.0, 20.0),
+            paidInstallmentsCsv = paidInstallmentsCsv,
             notes = notes.trim()
         )
     }
+
+    private fun SubscriptionEntity.toDomain(): Subscription = Subscription(
+        id = id,
+        name = name,
+        amount = amount,
+        billingCycle = SubscriptionCycle.fromKey(billingCycle),
+        linkedCardId = linkedCardId,
+        nextRenewalDate = LocalDate.ofEpochDay(nextRenewalEpochDay),
+        category = category,
+        isActive = isActive,
+        autoPay = autoPay,
+        notes = notes
+    )
+
+    private fun Subscription.toEntity(): SubscriptionEntity = SubscriptionEntity(
+        id = id,
+        name = name.trim(),
+        amount = amount.coerceAtLeast(0.0),
+        billingCycle = billingCycle.name,
+        linkedCardId = linkedCardId,
+        nextRenewalEpochDay = nextRenewalDate.toEpochDay(),
+        category = category.trim().ifBlank { "Entertainment" },
+        isActive = isActive,
+        autoPay = autoPay,
+        notes = notes.trim()
+    )
 }

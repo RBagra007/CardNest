@@ -101,8 +101,40 @@ data class CreditCard(
     val domesticLoungeUsed: Int = 0,
     val intlLoungeTotal: Int = 0,
     val intlLoungeUsed: Int = 0,
-    val loungeResetPeriod: String = "Quarterly"
+    val loungeResetPeriod: String = "Quarterly",
+    val forexMarkupPercent: Double = 3.5,
+    val monthlySpendCap: Double = 0.0,
+    val currentMonthSpend: Double = 0.0,
+    val spendCapYearMonth: String = "",
+    val annualCashbackEarned: Double = 0.0,
+    val domesticLoungeValueInr: Double = 1000.0,
+    val intlLoungeValueInr: Double = 2500.0
 ) {
+    val effectiveCurrentMonthSpend: Double
+        get() = if (spendCapYearMonth == YearMonth.now().toString()) {
+            currentMonthSpend.coerceAtLeast(0.0)
+        } else {
+            0.0
+        }
+
+    val hasSpendCap: Boolean get() = monthlySpendCap > 0.0
+
+    val spendCapPercent: Double
+        get() = if (monthlySpendCap > 0.0) {
+            (effectiveCurrentMonthSpend / monthlySpendCap) * 100.0
+        } else {
+            0.0
+        }
+
+    val spendCapRatio: Float
+        get() = (spendCapPercent / 100.0).toFloat().coerceIn(0f, 1f)
+
+    val isSpendCapWarning: Boolean get() = hasSpendCap && spendCapPercent in 80.0..<100.0
+
+    val isSpendCapExceeded: Boolean get() = hasSpendCap && spendCapPercent >= 100.0
+
+    val roiSummary: CardRoiSummary get() = FinanceCalculators.calculateCardRoi(this)
+
     val rewardValueInr: Double get() = (rewardPoints * pointValueInr).coerceAtLeast(0.0)
 
     val daysUntilRewardExpiry: Long?
@@ -212,8 +244,13 @@ data class EmiReminder(
     val paidMonths: Int = 0,
     val remainingMonths: Int,
     val lastPaidYearMonth: String? = null,
+    val foreclosureChargePercent: Double = 3.0,
+    val paidInstallmentsCsv: String = "",
     val notes: String = ""
 ) {
+    val paidInstallmentsSet: Set<Int>
+        get() = FinanceCalculators.parsePaidInstallmentsCsv(paidInstallmentsCsv)
+
     val effectiveTotalMonths: Int get() = maxOf(1, totalMonths, paidMonths + remainingMonths)
 
     val effectivePaidMonths: Int

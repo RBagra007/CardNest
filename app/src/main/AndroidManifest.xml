@@ -54,6 +54,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Re-schedule offline local reminders when the device restarts -->
@@ -72,6 +75,24 @@
             android:name=".worker.MarkBillPaidReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- Handles the "Snooze 1d" action directly from a local notification -->
+        <receiver
+            android:name=".worker.SnoozeReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Quick Settings Tile to open CardNest Vault (respects biometric lock) -->
+        <service
+            android:name=".tile.CardNestTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_vault"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Privacy-safe Home Screen Widget (shows nickname, last 4, due countdown & monthly EMIs only) -->
         <receiver

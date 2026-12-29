@@ -100,12 +100,14 @@ fun HomeScreen(
     onScanCardClick: () -> Unit,
     onManageBanksClick: () -> Unit,
     onManageLoansClick: () -> Unit,
+    onOpenSubscriptionsClick: () -> Unit,
     onOpenCashflowClick: () -> Unit,
     onCardClick: (Long) -> Unit,
     onSettingsClick: () -> Unit,
     onLockNowClick: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val strings = com.cardnest.vault.ui.i18n.LocalAppStrings.current
     val snackbarHostState = remember { SnackbarHostState() }
     var emiToResetAll by remember { mutableStateOf<EmiReminder?>(null) }
 
@@ -143,7 +145,7 @@ fun HomeScreen(
                 title = {
                     Column {
                         Text(
-                            text = "CardNest",
+                            text = strings.appName,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -158,31 +160,31 @@ fun HomeScreen(
                     IconButton(onClick = onOpenCashflowClick) {
                         Icon(
                             imageVector = Icons.Rounded.CalendarMonth,
-                            contentDescription = "Cashflow, History & Rewards"
+                            contentDescription = strings.cashflowAndInsights
                         )
                     }
                     IconButton(onClick = onManageLoansClick) {
                         Icon(
                             imageVector = Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = "Loans & Card Loans"
+                            contentDescription = strings.loansAndCardLoans
                         )
                     }
                     IconButton(onClick = onManageBanksClick) {
                         Icon(
                             imageVector = Icons.Rounded.AccountBalance,
-                            contentDescription = "Banks & card variants"
+                            contentDescription = strings.banksAndVariants
                         )
                     }
                     IconButton(onClick = onLockNowClick) {
                         Icon(
                             imageVector = Icons.Rounded.Lock,
-                            contentDescription = "Lock vault"
+                            contentDescription = strings.lockNow
                         )
                     }
                     IconButton(onClick = onSettingsClick) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings"
+                            contentDescription = strings.settings
                         )
                     }
                 },
@@ -195,7 +197,7 @@ fun HomeScreen(
             ExtendedFloatingActionButton(
                 onClick = onAddCardClick,
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Add Card") },
+                text = { Text(strings.addCard) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
@@ -242,6 +244,29 @@ fun HomeScreen(
                         state = state,
                         onClick = onManageLoansClick
                     )
+                }
+
+                // 3b. Quick Access: Subscriptions & Cashflow/Forex/ROI
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenSubscriptionsClick,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(strings.subscriptions, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenCashflowClick,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("ROI & Forex", maxLines = 1)
+                        }
+                    }
                 }
 
                 // 4. Expiring Soon Alert Banner
@@ -1082,6 +1107,19 @@ private fun MiniCardUtilizationFooter(
                     height = 6.dp,
                     showHeader = false
                 )
+                if (card.hasSpendCap && (card.isSpendCapWarning || card.isSpendCapExceeded)) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (card.isSpendCapExceeded) {
+                            "⚠ Spend cap exceeded (${card.spendCapPercent.toInt()}%)"
+                        } else {
+                            "⚠ Spend cap ${card.spendCapPercent.toInt()}% used"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (card.isSpendCapExceeded) UtilizationRed else UtilizationAmber
+                    )
+                }
             }
             Text(
                 text = Formatters.percent(card.utilizationPercent),

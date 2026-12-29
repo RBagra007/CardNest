@@ -11,21 +11,24 @@ import com.cardnest.vault.data.dao.CreditCardDao
 import com.cardnest.vault.data.dao.EmiReminderDao
 import com.cardnest.vault.data.dao.LoanDao
 import com.cardnest.vault.data.dao.PaymentHistoryDao
+import com.cardnest.vault.data.dao.SubscriptionDao
 import com.cardnest.vault.data.entity.BankEntity
 import com.cardnest.vault.data.entity.BankVariantEntity
 import com.cardnest.vault.data.entity.CreditCardEntity
 import com.cardnest.vault.data.entity.EmiReminderEntity
 import com.cardnest.vault.data.entity.LoanEntity
 import com.cardnest.vault.data.entity.PaymentHistoryEntity
+import com.cardnest.vault.data.entity.SubscriptionEntity
 import com.cardnest.vault.security.KeystoreManager
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /**
  * Encrypted local Room database backed by SQLCipher (AES-256).
  *
- * Schema v4 adds:
- * - `payment_history` table for permanent local log of paid bills, EMIs, and loans.
- * - Per-card reward points ledger, point value, expiry date, best category, and lounge visit counters.
+ * Schema v6 adds:
+ * - `subscriptions` table for recurring subscriptions tracker.
+ * - Per-card forex markup %, monthly spending cap, and annual ROI fields.
+ * - EMI/Loan foreclosure charge % and per-installment paid state CSV.
  */
 @Database(
     entities = [
@@ -34,9 +37,10 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         BankEntity::class,
         BankVariantEntity::class,
         LoanEntity::class,
-        PaymentHistoryEntity::class
+        PaymentHistoryEntity::class,
+        SubscriptionEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class CardNestDatabase : RoomDatabase() {
@@ -46,6 +50,7 @@ abstract class CardNestDatabase : RoomDatabase() {
     abstract fun bankDao(): BankDao
     abstract fun loanDao(): LoanDao
     abstract fun paymentHistoryDao(): PaymentHistoryDao
+    abstract fun subscriptionDao(): SubscriptionDao
 
     companion object {
         const val DATABASE_NAME = "cardnest_vault.db"
@@ -169,6 +174,41 @@ abstract class CardNestDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE credit_cards ADD COLUMN forex_markup_percent REAL NOT NULL DEFAULT 3.5")
+                db.execSQL("ALTER TABLE credit_cards ADD COLUMN monthly_spend_cap REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE credit_cards ADD COLUMN current_month_spend REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE credit_cards ADD COLUMN spend_cap_year_month TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE credit_cards ADD COLUMN annual_cashback_earned REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE credit_cards ADD COLUMN domestic_lounge_value_inr REAL NOT NULL DEFAULT 1000.0")
+                db.execSQL("ALTER TABLE credit_cards ADD COLUMN intl_lounge_value_inr REAL NOT NULL DEFAULT 2500.0")
+
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN foreclosure_charge_percent REAL NOT NULL DEFAULT 3.0")
+                db.execSQL("ALTER TABLE emi_reminders ADD COLUMN paid_installments_csv TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL("ALTER TABLE loans ADD COLUMN foreclosure_charge_percent REAL NOT NULL DEFAULT 2.0")
+                db.execSQL("ALTER TABLE loans ADD COLUMN paid_installments_csv TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS subscriptions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        amount REAL NOT NULL,
+                        billing_cycle TEXT NOT NULL DEFAULT 'MONTHLY',
+                        linked_card_id INTEGER,
+                        next_renewal_epoch_day INTEGER NOT NULL,
+                        category TEXT NOT NULL DEFAULT 'Entertainment',
+                        is_active INTEGER NOT NULL DEFAULT 1,
+                        auto_pay INTEGER NOT NULL DEFAULT 1,
+                        notes TEXT NOT NULL DEFAULT ''
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: CardNestDatabase? = null
 
@@ -210,7 +250,7 @@ abstract class CardNestDatabase : RoomDatabase() {
                     DATABASE_NAME
                 )
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
             } finally {

@@ -24,6 +24,8 @@ import com.cardnest.vault.ui.screens.loans.LoansViewModel
 import com.cardnest.vault.ui.screens.scanner.CardScannerScreen
 import com.cardnest.vault.ui.screens.settings.SettingsScreen
 import com.cardnest.vault.ui.screens.settings.SettingsViewModel
+import com.cardnest.vault.ui.screens.subscriptions.SubscriptionsScreen
+import com.cardnest.vault.ui.screens.subscriptions.SubscriptionsViewModel
 
 object CardNestRoutes {
     const val HOME = "home"
@@ -32,12 +34,18 @@ object CardNestRoutes {
     const val SCANNER = "scanner"
     const val BANKS = "banks"
     const val LOANS = "loans"
+    const val SUBSCRIPTIONS = "subscriptions"
     const val CASHFLOW = "cashflow"
     const val SETTINGS = "settings"
 
     const val KEY_SCANNED_NUMBER = "scanned_number"
     const val KEY_SCANNED_MONTH = "scanned_month"
     const val KEY_SCANNED_YEAR = "scanned_year"
+
+    const val EXTRA_SHORTCUT_ACTION = "extra_shortcut_action"
+    const val SHORTCUT_ADD_CARD = "add_card"
+    const val SHORTCUT_SCAN_CARD = "scan_card"
+    const val SHORTCUT_UPCOMING_BILLS = "upcoming_bills"
 
     fun addEdit(cardId: Long? = null): String {
         return if (cardId != null && cardId > 0L) "add_edit?cardId=$cardId" else "add_edit?cardId=-1"
@@ -51,14 +59,29 @@ fun CardNestNavGraph(
     container: AppContainer,
     flagSecureGlobal: Boolean,
     initialDeepLinkCardId: Long? = null,
+    initialShortcutAction: String? = null,
     onDeepLinkConsumed: () -> Unit = {}
 ) {
     val navController = rememberNavController()
 
-    LaunchedEffect(initialDeepLinkCardId) {
+    LaunchedEffect(initialDeepLinkCardId, initialShortcutAction) {
         if (initialDeepLinkCardId != null && initialDeepLinkCardId > 0L) {
             navController.navigate(CardNestRoutes.detail(initialDeepLinkCardId)) {
                 launchSingleTop = true
+            }
+            onDeepLinkConsumed()
+        } else if (!initialShortcutAction.isNullOrBlank()) {
+            when (initialShortcutAction) {
+                CardNestRoutes.SHORTCUT_ADD_CARD -> navController.navigate(CardNestRoutes.addEdit()) {
+                    launchSingleTop = true
+                }
+                CardNestRoutes.SHORTCUT_SCAN_CARD -> {
+                    navController.navigate(CardNestRoutes.addEdit()) { launchSingleTop = true }
+                    navController.navigate(CardNestRoutes.SCANNER) { launchSingleTop = true }
+                }
+                CardNestRoutes.SHORTCUT_UPCOMING_BILLS -> {
+                    navController.navigate(CardNestRoutes.CASHFLOW) { launchSingleTop = true }
+                }
             }
             onDeepLinkConsumed()
         }
@@ -81,10 +104,21 @@ fun CardNestNavGraph(
                 },
                 onManageBanksClick = { navController.navigate(CardNestRoutes.BANKS) },
                 onManageLoansClick = { navController.navigate(CardNestRoutes.LOANS) },
+                onOpenSubscriptionsClick = { navController.navigate(CardNestRoutes.SUBSCRIPTIONS) },
                 onOpenCashflowClick = { navController.navigate(CardNestRoutes.CASHFLOW) },
                 onCardClick = { cardId -> navController.navigate(CardNestRoutes.detail(cardId)) },
                 onSettingsClick = { navController.navigate(CardNestRoutes.SETTINGS) },
                 onLockNowClick = { container.autoLockManager.lockNow() }
+            )
+        }
+
+        composable(CardNestRoutes.SUBSCRIPTIONS) {
+            val vm: SubscriptionsViewModel = viewModel(
+                factory = SubscriptionsViewModel.Factory(container.cardRepository)
+            )
+            SubscriptionsScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() }
             )
         }
 

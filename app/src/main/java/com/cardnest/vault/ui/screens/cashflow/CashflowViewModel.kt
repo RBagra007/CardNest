@@ -50,8 +50,9 @@ class CashflowViewModel(
         repository.observeAllCards(),
         repository.observeAllActiveEmis(),
         repository.observeAllLoans(),
-        repository.observePaymentHistory()
-    ) { cards, emis, loans, history ->
+        repository.observePaymentHistory(),
+        repository.observeAllSubscriptions()
+    ) { cards, emis, loans, history, subs ->
         val cardsById = cards.associateBy { it.id }
         val outflows = mutableListOf<OutflowItem>()
 
@@ -100,6 +101,21 @@ class CashflowViewModel(
                     dueDate = loan.nextDueDate,
                     daysUntilDue = loan.daysUntilDue,
                     linkedCardId = loan.linkedCardId
+                )
+            )
+        }
+
+        subs.filter { it.isActive && it.daysUntilRenewal <= 35L }.forEach { sub ->
+            outflows.add(
+                OutflowItem(
+                    id = "sub_${sub.id}",
+                    type = PaymentItemType.BILL,
+                    title = "${sub.name} (Sub)",
+                    subtitle = "${sub.category} • ${sub.billingCycle.label}",
+                    amount = sub.amount,
+                    dueDate = sub.nextRenewalDate,
+                    daysUntilDue = sub.daysUntilRenewal,
+                    linkedCardId = sub.linkedCardId
                 )
             )
         }

@@ -66,6 +66,12 @@ data class LoanEntity(
     @ColumnInfo(name = "last_paid_year_month")
     val lastPaidYearMonth: String? = null,
 
+    @ColumnInfo(name = "foreclosure_charge_percent", defaultValue = "2.0")
+    val foreclosureChargePercent: Double = 2.0,
+
+    @ColumnInfo(name = "paid_installments_csv", defaultValue = "''")
+    val paidInstallmentsCsv: String = "",
+
     @ColumnInfo(name = "notes")
     val notes: String = "",
 
