@@ -441,7 +441,7 @@ fun SettingsScreen(
             // About & Developer Credit
             SettingsCard(title = "About CardNest") {
                 Text(
-                    text = "CardNest v3.0.0 — Offline Encrypted Vault",
+                    text = "CardNest v3.1.0 — Offline Encrypted Vault",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -459,7 +459,7 @@ fun SettingsScreen(
                                 Intent.ACTION_SENDTO,
                                 Uri.parse("mailto:mehta.raman1991@gmail.com")
                             ).apply {
-                                putExtra(Intent.EXTRA_SUBJECT, "CardNest v3.0.0 Feedback")
+                                putExtra(Intent.EXTRA_SUBJECT, "CardNest v3.1.0 Feedback")
                             }
                             context.startActivity(emailIntent)
                         }

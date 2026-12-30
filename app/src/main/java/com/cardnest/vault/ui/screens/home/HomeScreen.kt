@@ -157,24 +157,6 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenCashflowClick) {
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarMonth,
-                            contentDescription = strings.cashflowAndInsights
-                        )
-                    }
-                    IconButton(onClick = onManageLoansClick) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = strings.loansAndCardLoans
-                        )
-                    }
-                    IconButton(onClick = onManageBanksClick) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountBalance,
-                            contentDescription = strings.banksAndVariants
-                        )
-                    }
                     IconButton(onClick = onLockNowClick) {
                         Icon(
                             imageVector = Icons.Rounded.Lock,
@@ -221,51 +203,72 @@ fun HomeScreen(
                     .fillMaxSize()
                     .padding(padding),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 1. Total Credit Utilization Summary
                 item {
                     TotalUtilizationCard(state = state)
                 }
 
-                // 2. Smart Advisor: Best Card Today
+                // 2. Simple 2x2 Quick Tools Grid (decluttered navigation!)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onManageLoansClick,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Loans (${state.activeLoans.size})", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenSubscriptionsClick,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.subscriptions, maxLines = 1)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onManageBanksClick,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Rounded.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Banks", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenCashflowClick,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("ROI & Forex", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                // 3. Smart Advisor: Best Card Today
                 state.bestCardToday?.let { best ->
                     item {
                         BestCardTodayCard(
                             card = best,
                             onClick = { onCardClick(best.id) }
                         )
-                    }
-                }
-
-                // 3. Loans & Card Loans Overview Card (always accessible!)
-                item {
-                    LoansOverviewCard(
-                        state = state,
-                        onClick = onManageLoansClick
-                    )
-                }
-
-                // 3b. Quick Access: Subscriptions & Cashflow/Forex/ROI
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onOpenSubscriptionsClick,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text(strings.subscriptions, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = onOpenCashflowClick,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("ROI & Forex", maxLines = 1)
-                        }
                     }
                 }
 
@@ -1037,15 +1040,23 @@ private fun UpcomingBillsCard(
                             color = if (isUrgent) statusColor else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         if (card.canRevertToUnpaid) {
-                            IconButton(onClick = { onRevertUnpaid(card) }) {
+                            TextButton(
+                                onClick = { onRevertUnpaid(card) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Undo,
-                                    contentDescription = "Revert to unpaid",
+                                    contentDescription = "Step back unpaid",
                                     tint = UtilizationAmber,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("Unpaid", color = UtilizationAmber, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                         FilledTonalButton(

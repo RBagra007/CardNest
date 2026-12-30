@@ -124,4 +124,57 @@ class V3FeaturesTest {
         assertFalse(cappedCard.isSpendCapExceeded)
         assertTrue(cappedCard.copy(currentMonthSpend = 20_500.0).isSpendCapExceeded)
     }
+
+    @Test
+    fun enforcesMinimumUpcomingDueDateFloorOnBillUnpaid() {
+        val today = LocalDate.of(2026, 12, 30)
+        // Paid 3 months ahead (nextDue = Apr 10, 2027) -> can step back to Mar, Feb, Jan
+        assertTrue(
+            com.cardnest.vault.domain.model.BillingCycleCalculator.canStepBillUnpaid(
+                currentDueDate = LocalDate.of(2027, 4, 10),
+                dueDay = 10,
+                previousDueDate = null,
+                today = today
+            )
+        )
+        // At current upcoming cycle (nextDue = Jan 10, 2027) -> previous is Dec 10, 2026 (< today) -> STOP!
+        assertFalse(
+            com.cardnest.vault.domain.model.BillingCycleCalculator.canStepBillUnpaid(
+                currentDueDate = LocalDate.of(2027, 1, 10),
+                dueDay = 10,
+                previousDueDate = null,
+                today = today
+            )
+        )
+        // Immediate 1-step undo when previousDueDate was explicitly saved -> allowed
+        assertTrue(
+            com.cardnest.vault.domain.model.BillingCycleCalculator.canStepBillUnpaid(
+                currentDueDate = LocalDate.of(2027, 2, 10),
+                dueDay = 10,
+                previousDueDate = LocalDate.of(2027, 1, 10),
+                today = today
+            )
+        )
+    }
+
+    @Test
+    fun autoCalculatesLoanTenurePaidRemainingAndLastEmiDate() {
+        // Start date 2026-08-05, today = 2026-12-30 -> Aug, Sep, Oct, Nov, Dec (5 EMIs paid)
+        val plan = FinanceCalculators.autoCalculateLoanPlan(
+            firstEmiDate = LocalDate.of(2026, 8, 5),
+            principalAmount = 120_000.0,
+            monthlyEmi = 10_000.0,
+            annualInterestRatePercent = 0.0,
+            processingFee = 500.0,
+            overrideTotalMonths = null,
+            today = LocalDate.of(2026, 12, 30)
+        )
+        assertEquals(12, plan.totalMonths)
+        assertEquals(5, plan.paidMonths)
+        assertEquals(7, plan.remainingMonths)
+        assertEquals(LocalDate.of(2027, 1, 5), plan.nextDueDate)
+        assertEquals(LocalDate.of(2027, 7, 5), plan.lastEmiDate)
+        assertEquals(120_500.0, plan.totalPayable, 0.01)
+        assertEquals(70_000.0, plan.estimatedOutstandingBalance, 0.01)
+    }
 }

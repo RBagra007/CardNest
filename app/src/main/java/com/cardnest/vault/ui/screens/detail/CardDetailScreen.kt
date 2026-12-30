@@ -341,6 +341,8 @@ fun CardDetailScreen(
                     Text("Mark Bill Paid & Advance Cycle")
                 }
                 if (card.canRevertToUnpaid) {
+                    val prevTarget = card.previousDueDate
+                        ?: com.cardnest.vault.domain.model.BillingCycleCalculator.previousCycleDate(card.nextDueDate, card.dueDay)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = viewModel::revertBillToUnpaid,
@@ -349,7 +351,7 @@ fun CardDetailScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Undo Last Paid (${Formatters.shortDate(card.previousDueDate!!)})")
+                        Text("← Prev Unpaid (${Formatters.shortDate(prevTarget)})")
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1131,29 +1133,35 @@ private fun AddEditEmiDialog(
     var principalAmount by remember { mutableStateOf(existing?.principalAmount?.takeIf { it > 0.0 }?.toLong()?.toString().orEmpty()) }
     var interestRate by remember { mutableStateOf(existing?.interestRatePercent?.takeIf { it > 0.0 }?.toString().orEmpty()) }
     var processingFee by remember { mutableStateOf(existing?.processingFee?.takeIf { it > 0.0 }?.toLong()?.toString().orEmpty()) }
-    var firstEmiDateText by remember {
+    var firstEmiDate by remember {
         mutableStateOf(
-            existing?.firstEmiDate?.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                ?: LocalDate.now().withDayOfMonth(5.coerceAtMost(LocalDate.now().lengthOfMonth())).format(DateTimeFormatter.ISO_LOCAL_DATE)
+            existing?.firstEmiDate
+                ?: LocalDate.now().withDayOfMonth(5.coerceAtMost(LocalDate.now().lengthOfMonth()))
         )
     }
-    var dueDay by remember { mutableStateOf((existing?.dueDay ?: 5).toString()) }
-    var totalMonths by remember { mutableStateOf((existing?.effectiveTotalMonths ?: 6).toString()) }
-    var paidMonths by remember { mutableStateOf((existing?.effectivePaidMonths ?: 0).toString()) }
+    var overrideTenureText by remember { mutableStateOf(existing?.effectiveTotalMonths?.toString().orEmpty()) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
-    val parsedFirstDate = remember(firstEmiDateText) {
-        firstEmiDateText.trim().takeIf { it.isNotEmpty() }?.let {
-            runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
-        }
+    val emiVal = monthlyAmount.toDoubleOrNull() ?: 0.0
+    val pVal = principalAmount.toDoubleOrNull() ?: 0.0
+    val rateVal = interestRate.toDoubleOrNull() ?: 0.0
+    val feeVal = processingFee.toDoubleOrNull() ?: 0.0
+    val overrideTot = overrideTenureText.toIntOrNull()?.takeIf { it > 0 }
+
+    val autoPlan = remember(firstEmiDate, pVal, emiVal, rateVal, feeVal, overrideTot) {
+        if (emiVal > 0.0) {
+            com.cardnest.vault.domain.model.FinanceCalculators.autoCalculateLoanPlan(
+                firstEmiDate = firstEmiDate,
+                principalAmount = pVal,
+                monthlyEmi = emiVal,
+                annualInterestRatePercent = rateVal,
+                processingFee = feeVal,
+                overrideTotalMonths = overrideTot
+            )
+        } else null
     }
-    val previewTotal = totalMonths.toIntOrNull()?.coerceAtLeast(1) ?: 1
-    val previewPaid = paidMonths.toIntOrNull()?.coerceIn(0, previewTotal) ?: 0
-    val previewRemaining = (previewTotal - previewPaid).coerceAtLeast(0)
-    val previewEmi = monthlyAmount.toDoubleOrNull() ?: 0.0
-    val previewFee = processingFee.toDoubleOrNull() ?: 0.0
-    val previewEndDate = parsedFirstDate?.plusMonths((previewTotal - 1).toLong())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1167,33 +1175,62 @@ private fun AddEditEmiDialog(
                     value = name,
                     onValueChange = { name = it; errorMsg = null },
                     label = { Text("EMI Name *") },
-                    placeholder = { Text("e.g. Laptop No-Cost EMI") },
-                    singleLine = true
+                    placeholder = { Text("e.g. Laptop No-Cost EMI / Phone") },
+                    supportingText = { Text("Item or purchase converted to EMI") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = monthlyAmount,
-                        onValueChange = { monthlyAmount = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
-                        label = { Text("EMI / mo *") },
+                        value = principalAmount,
+                        onValueChange = { principalAmount = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Total Amount") },
+                        placeholder = { Text("e.g. 60000") },
+                        supportingText = { Text("Purchase price (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
-                        value = principalAmount,
-                        onValueChange = { principalAmount = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Amount (opt)") },
+                        value = monthlyAmount,
+                        onValueChange = { monthlyAmount = it.filter { c -> c.isDigit() || c == '.' }; errorMsg = null },
+                        label = { Text("Monthly EMI *") },
+                        placeholder = { Text("e.g. 10000") },
+                        supportingText = { Text("Per month (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
+                OutlinedButton(
+                    onClick = {
+                        android.app.DatePickerDialog(
+                            context,
+                            { _, year, month, dayOfMonth ->
+                                firstEmiDate = LocalDate.of(year, month + 1, dayOfMonth)
+                            },
+                            firstEmiDate.year,
+                            firstEmiDate.monthValue - 1,
+                            firstEmiDate.dayOfMonth
+                        ).show()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("1st EMI Statement Date: ${Formatters.fullDate(firstEmiDate)}")
+                }
+                Text(
+                    "Paid EMIs, remaining EMIs & last EMI date calculate automatically from this start date.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = interestRate,
                         onValueChange = { interestRate = it.filter { c -> c.isDigit() || c == '.' } },
                         label = { Text("Rate % p.a.") },
                         placeholder = { Text("0 = No-Cost") },
+                        supportingText = { Text("Annual interest %") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -1202,68 +1239,39 @@ private fun AddEditEmiDialog(
                         value = processingFee,
                         onValueChange = { processingFee = it.filter { c -> c.isDigit() || c == '.' } },
                         label = { Text("Proc. Fee") },
+                        placeholder = { Text("e.g. 199") },
+                        supportingText = { Text("One-time fee (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 OutlinedTextField(
-                    value = firstEmiDateText,
-                    onValueChange = {
-                        firstEmiDateText = it
-                        errorMsg = null
-                        runCatching { LocalDate.parse(it.trim(), DateTimeFormatter.ISO_LOCAL_DATE) }
-                            .getOrNull()?.let { d -> dueDay = d.dayOfMonth.toString() }
-                    },
-                    label = { Text("1st EMI Statement Date (YYYY-MM-DD)") },
-                    supportingText = { Text("Auto-sets due day & calculates end date") },
-                    singleLine = true
+                    value = overrideTenureText,
+                    onValueChange = { overrideTenureText = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Total Tenure in Months (auto if blank)") },
+                    placeholder = { Text(autoPlan?.totalMonths?.toString() ?: "e.g. 6") },
+                    supportingText = { Text("Leave blank to auto-calculate from amount & EMI") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = totalMonths,
-                        onValueChange = { totalMonths = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Tenure (Mo) *") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = paidMonths,
-                        onValueChange = { paidMonths = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Paid Mo") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = dueDay,
-                        onValueChange = { dueDay = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Due Day") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(0.8f)
-                    )
-                }
-                if (previewEmi > 0.0) {
+                if (autoPlan != null) {
                     Surface(
                         color = EmeraldPrimary.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Auto-Calculated EMI Summary", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
+                            Text("Tenure: ${autoPlan.totalMonths} mo • Paid: ${autoPlan.paidMonths} • Left: ${autoPlan.remainingMonths}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Next Due: ${Formatters.fullDate(autoPlan.nextDueDate)}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Last EMI Date: ${Formatters.fullDate(autoPlan.lastEmiDate)}", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = "Left: $previewRemaining mo • Total: ${Formatters.currency(previewEmi * previewTotal + previewFee)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                "Total Payable: ${Formatters.currency(autoPlan.totalPayable)} (Interest: ${Formatters.currency(autoPlan.totalInterestCost)})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            previewEndDate?.let {
-                                Text(
-                                    text = "Last EMI Statement: ${Formatters.fullDate(it)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
                     }
                 }
@@ -1271,7 +1279,10 @@ private fun AddEditEmiDialog(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Notes / Order Ref (optional)") },
-                    minLines = 2
+                    placeholder = { Text("e.g. Amazon Order #408-...") },
+                    supportingText = { Text("Optional receipt or bank reference") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 errorMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -1281,18 +1292,8 @@ private fun AddEditEmiDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val amt = monthlyAmount.toDoubleOrNull() ?: 0.0
-                    val tot = totalMonths.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                    val paid = paidMonths.toIntOrNull()?.coerceIn(0, tot) ?: 0
-                    val rem = (tot - paid).coerceAtLeast(0)
-                    val firstDate = firstEmiDateText.trim().takeIf { it.isNotEmpty() }?.let { raw ->
-                        runCatching { LocalDate.parse(raw, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrElse {
-                            errorMsg = "1st EMI date must be YYYY-MM-DD"
-                            return@Button
-                        }
-                    }
-                    if (name.isBlank() || amt <= 0.0) {
-                        errorMsg = "Enter EMI name and monthly amount."
+                    if (name.isBlank() || emiVal <= 0.0 || autoPlan == null) {
+                        errorMsg = "Enter EMI name and monthly EMI amount."
                         return@Button
                     }
                     onSave(
@@ -1300,16 +1301,18 @@ private fun AddEditEmiDialog(
                             id = existing?.id ?: 0L,
                             cardId = cardId,
                             name = name.trim(),
-                            monthlyAmount = amt,
-                            principalAmount = principalAmount.toDoubleOrNull() ?: 0.0,
-                            interestRatePercent = interestRate.toDoubleOrNull() ?: 0.0,
-                            processingFee = processingFee.toDoubleOrNull() ?: 0.0,
-                            firstEmiDate = firstDate,
-                            dueDay = firstDate?.dayOfMonth ?: (dueDay.toIntOrNull()?.coerceIn(1, 31) ?: 5),
-                            totalMonths = tot,
-                            paidMonths = paid,
-                            remainingMonths = rem,
-                            lastPaidYearMonth = if (paid == 0) null else existing?.lastPaidYearMonth,
+                            monthlyAmount = emiVal,
+                            principalAmount = pVal,
+                            interestRatePercent = rateVal,
+                            processingFee = feeVal,
+                            firstEmiDate = firstEmiDate,
+                            dueDay = firstEmiDate.dayOfMonth,
+                            totalMonths = autoPlan.totalMonths,
+                            paidMonths = existing?.paidMonths ?: autoPlan.paidMonths,
+                            remainingMonths = (autoPlan.totalMonths - (existing?.paidMonths ?: autoPlan.paidMonths)).coerceAtLeast(0),
+                            lastPaidYearMonth = existing?.lastPaidYearMonth,
+                            foreclosureChargePercent = existing?.foreclosureChargePercent ?: 3.0,
+                            paidInstallmentsCsv = existing?.paidInstallmentsCsv.orEmpty(),
                             notes = notes.trim()
                         )
                     )
@@ -1343,7 +1346,7 @@ private fun MarkBillUnpaidDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = UtilizationAmber) },
-        title = { Text("Mark Bill Completely Unpaid?") },
+        title = { Text("Reset Bill Completely Unpaid?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -1355,12 +1358,16 @@ private fun MarkBillUnpaidDialog(
                     value = dueDateText,
                     onValueChange = { dueDateText = it; errorMsg = null },
                     label = { Text("Unpaid Due Date (YYYY-MM-DD)") },
+                    placeholder = { Text("e.g. 2027-01-15") },
+                    supportingText = { Text("Enter the bill due date to mark unpaid") },
                     singleLine = true
                 )
                 OutlinedTextField(
                     value = billedText,
                     onValueChange = { billedText = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Unpaid Billed Amount") },
+                    label = { Text("Unpaid Billed Amount (₹)") },
+                    placeholder = { Text("e.g. 12500") },
+                    supportingText = { Text("Statement balance amount still unpaid") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )

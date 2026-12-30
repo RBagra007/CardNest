@@ -205,6 +205,7 @@ fun AddEditCardScreen(
                 onValueChange = viewModel::updateBankName,
                 label = { Text("Bank Name *") },
                 placeholder = { Text("Select above or type a new bank") },
+                supportingText = { Text("Issuing bank (auto-saved for future cards)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier.fillMaxWidth()
@@ -241,8 +242,9 @@ fun AddEditCardScreen(
             OutlinedTextField(
                 value = state.variantName,
                 onValueChange = viewModel::updateVariantName,
-                label = { Text("Card Variant (saved under bank)") },
+                label = { Text("Card Variant (optional)") },
                 placeholder = { Text("e.g. Millennia, Infinia, Amazon Pay") },
+                supportingText = { Text("Specific model name grouped under this bank") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier.fillMaxWidth()
@@ -253,6 +255,7 @@ fun AddEditCardScreen(
                 onValueChange = viewModel::updateNickname,
                 label = { Text("Card Nickname *") },
                 placeholder = { Text("e.g. Online Shopping Card") },
+                supportingText = { Text("Friendly name shown on Dashboard & reminders") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -327,6 +330,8 @@ fun AddEditCardScreen(
                 value = state.cardholderName,
                 onValueChange = viewModel::updateCardholderName,
                 label = { Text("Cardholder Name") },
+                placeholder = { Text("e.g. RAMAN MEHTA") },
+                supportingText = { Text("Exact name printed on the front of the card") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth()
@@ -335,7 +340,8 @@ fun AddEditCardScreen(
             OutlinedTextField(
                 value = state.cardNumber,
                 onValueChange = viewModel::updateCardNumber,
-                label = { Text("Card Number (Masked by default) *") },
+                label = { Text("Card Number *") },
+                placeholder = { Text("16 digits (15 for Amex)") },
                 singleLine = true,
                 visualTransformation = if (showCardNumber) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
@@ -348,7 +354,9 @@ fun AddEditCardScreen(
                 },
                 supportingText = if (state.luhnWarning) {
                     { Text("Checksum mismatch — please double-check the digits.", color = UtilizationAmber) }
-                } else null,
+                } else {
+                    { Text("Encrypted locally with AES-256 & masked by default") }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -359,7 +367,8 @@ fun AddEditCardScreen(
                     value = state.expiryMonthYear,
                     onValueChange = viewModel::updateExpiry,
                     label = { Text("Expiry (MMYY) *") },
-                    placeholder = { Text("0829") },
+                    placeholder = { Text("e.g. 0829") },
+                    supportingText = { Text("Month + Year (no slash)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
@@ -368,7 +377,8 @@ fun AddEditCardScreen(
                     value = state.cvv,
                     onValueChange = viewModel::updateCvv,
                     label = { Text("CVV (Optional)") },
-                    placeholder = { Text("3–4 digits") },
+                    placeholder = { Text("e.g. 482") },
+                    supportingText = { Text("3–4 digits, stored encrypted") },
                     singleLine = true,
                     visualTransformation = if (showCvv) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -391,7 +401,8 @@ fun AddEditCardScreen(
                     value = state.statementDay,
                     onValueChange = viewModel::updateStatementDay,
                     label = { Text("Statement Day *") },
-                    supportingText = { Text("Day 1–31") },
+                    placeholder = { Text("e.g. 15") },
+                    supportingText = { Text("Bill generation day (1–31)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
@@ -400,7 +411,8 @@ fun AddEditCardScreen(
                     value = state.graceDaysAfterStatement,
                     onValueChange = viewModel::updateGraceDays,
                     label = { Text("Days After Stmt *") },
-                    supportingText = { Text("e.g. 15 / 18 / 20") },
+                    placeholder = { Text("e.g. 20") },
+                    supportingText = { Text("Bank grace days to pay (15–25)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
@@ -424,6 +436,8 @@ fun AddEditCardScreen(
                     value = state.dueDay,
                     onValueChange = viewModel::updateDueDay,
                     label = { Text("Custom Bill Due Day *") },
+                    placeholder = { Text("e.g. 5") },
+                    supportingText = { Text("Fixed day of month your bill is due (1–31)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -468,6 +482,8 @@ fun AddEditCardScreen(
                 value = state.creditLimit,
                 onValueChange = viewModel::updateCreditLimit,
                 label = { Text("Credit Limit *") },
+                placeholder = { Text("e.g. 200000") },
+                supportingText = { Text("Total sanctioned limit printed on your statement (₹)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
@@ -478,6 +494,8 @@ fun AddEditCardScreen(
                     value = state.billedBalance,
                     onValueChange = viewModel::updateBilledBalance,
                     label = { Text("Billed Balance") },
+                    placeholder = { Text("e.g. 12500") },
+                    supportingText = { Text("Latest statement due (₹)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
@@ -486,6 +504,8 @@ fun AddEditCardScreen(
                     value = state.unbilledBalance,
                     onValueChange = viewModel::updateUnbilledBalance,
                     label = { Text("Unbilled Balance") },
+                    placeholder = { Text("e.g. 3400") },
+                    supportingText = { Text("Spent after statement (₹)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
@@ -538,6 +558,8 @@ fun AddEditCardScreen(
                         value = state.annualFee,
                         onValueChange = viewModel::updateAnnualFee,
                         label = { Text("Annual Fee") },
+                        placeholder = { Text("e.g. 2500") },
+                        supportingText = { Text("Renewal fee before GST (₹)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
@@ -546,7 +568,8 @@ fun AddEditCardScreen(
                         value = state.annualFeeDateText,
                         onValueChange = viewModel::updateAnnualFeeDateText,
                         label = { Text("Fee Date (YYYY-MM-DD)") },
-                        placeholder = { Text("2027-06-15") },
+                        placeholder = { Text("e.g. 2027-06-15") },
+                        supportingText = { Text("Next renewal date") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -556,6 +579,8 @@ fun AddEditCardScreen(
                         value = state.feeWaiverTarget,
                         onValueChange = viewModel::updateFeeWaiverTarget,
                         label = { Text("Waiver Spend Target") },
+                        placeholder = { Text("e.g. 300000") },
+                        supportingText = { Text("Yearly spend to waive fee") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
@@ -564,6 +589,8 @@ fun AddEditCardScreen(
                         value = state.annualSpendProgress,
                         onValueChange = viewModel::updateAnnualSpendProgress,
                         label = { Text("Spent This Year") },
+                        placeholder = { Text("e.g. 120000") },
+                        supportingText = { Text("Spend done so far (₹)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
@@ -577,6 +604,7 @@ fun AddEditCardScreen(
                 onValueChange = viewModel::updateLoungeNotes,
                 label = { Text("Lounge Access Rules") },
                 placeholder = { Text("e.g. 2 domestic / quarter, 4 international / year") },
+                supportingText = { Text("Write spend criteria or eligible airport rules") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -585,6 +613,7 @@ fun AddEditCardScreen(
                 onValueChange = viewModel::updateBenefitsNotes,
                 label = { Text("Cashback & Benefits Notes") },
                 placeholder = { Text("e.g. 5% on online shopping, 1% fuel surcharge waiver") },
+                supportingText = { Text("Key perks & reward rates for quick lookup") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -593,6 +622,7 @@ fun AddEditCardScreen(
                 onValueChange = viewModel::updateRewardMilestones,
                 label = { Text("Reward Milestones") },
                 placeholder = { Text("e.g. ₹1L/quarter → ₹1,000 voucher") },
+                supportingText = { Text("Bonus vouchers or quarterly/yearly milestones") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -600,6 +630,8 @@ fun AddEditCardScreen(
                 value = state.customerCareNumber,
                 onValueChange = viewModel::updateCustomerCare,
                 label = { Text("Bank Customer Care Number") },
+                placeholder = { Text("e.g. 1800 1600") },
+                supportingText = { Text("Quick-dial helpline stored locally for emergencies") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
@@ -626,6 +658,8 @@ fun AddEditCardScreen(
                     value = state.rewardPoints,
                     onValueChange = viewModel::updateRewardPoints,
                     label = { Text("Reward Points") },
+                    placeholder = { Text("e.g. 4500") },
+                    supportingText = { Text("Current points balance") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
@@ -634,6 +668,8 @@ fun AddEditCardScreen(
                     value = state.pointValueInr,
                     onValueChange = viewModel::updatePointValueInr,
                     label = { Text("₹ / Point") },
+                    placeholder = { Text("e.g. 0.25") },
+                    supportingText = { Text("Value of 1 point in ₹") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
@@ -643,6 +679,8 @@ fun AddEditCardScreen(
                 value = state.rewardExpiryDateText,
                 onValueChange = viewModel::updateRewardExpiryDate,
                 label = { Text("Points Expiry (YYYY-MM-DD, optional)") },
+                placeholder = { Text("e.g. 2027-03-31") },
+                supportingText = { Text("Get reminded 30d & 7d before points expire") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -651,6 +689,8 @@ fun AddEditCardScreen(
                     value = state.domesticLoungeTotal,
                     onValueChange = viewModel::updateDomesticLoungeTotal,
                     label = { Text("Domestic Lounge") },
+                    placeholder = { Text("e.g. 2") },
+                    supportingText = { Text("Visits allowed per period") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
@@ -659,6 +699,8 @@ fun AddEditCardScreen(
                     value = state.intlLoungeTotal,
                     onValueChange = viewModel::updateIntlLoungeTotal,
                     label = { Text("Intl Lounge") },
+                    placeholder = { Text("e.g. 1") },
+                    supportingText = { Text("Visits allowed per period") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f)
@@ -684,6 +726,8 @@ fun AddEditCardScreen(
                     value = state.forexMarkupPercent,
                     onValueChange = viewModel::updateForexMarkup,
                     label = { Text("Forex Markup (%)") },
+                    placeholder = { Text("e.g. 3.5 or 0") },
+                    supportingText = { Text("Foreign currency fee %") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
@@ -692,6 +736,8 @@ fun AddEditCardScreen(
                     value = state.monthlySpendCap,
                     onValueChange = viewModel::updateMonthlySpendCap,
                     label = { Text("Monthly Cap (₹)") },
+                    placeholder = { Text("e.g. 25000") },
+                    supportingText = { Text("0 = no budget alert") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
@@ -701,6 +747,8 @@ fun AddEditCardScreen(
                 value = state.annualCashbackEarned,
                 onValueChange = viewModel::updateAnnualCashbackEarned,
                 label = { Text("Annual Cashback Earned (₹)") },
+                placeholder = { Text("e.g. 4200") },
+                supportingText = { Text("Used to calculate your Card Net-Value (ROI)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
@@ -710,6 +758,8 @@ fun AddEditCardScreen(
                     value = state.domesticLoungeValueInr,
                     onValueChange = viewModel::updateDomesticLoungeValue,
                     label = { Text("Dom. Lounge ₹/visit") },
+                    placeholder = { Text("e.g. 1000") },
+                    supportingText = { Text("Est. saving per visit") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
@@ -718,6 +768,8 @@ fun AddEditCardScreen(
                     value = state.intlLoungeValueInr,
                     onValueChange = viewModel::updateIntlLoungeValue,
                     label = { Text("Intl Lounge ₹/visit") },
+                    placeholder = { Text("e.g. 2500") },
+                    supportingText = { Text("Est. saving per visit") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)

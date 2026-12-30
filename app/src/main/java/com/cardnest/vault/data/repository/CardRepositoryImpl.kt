@@ -179,12 +179,21 @@ class CardRepositoryImpl(
 
     override suspend fun revertBillToUnpaid(cardId: Long): CreditCard? {
         val existing = cardDao.getCardById(cardId) ?: return null
-        val prevDue = existing.previousDueEpochDay ?: return null
-        val prevBilled = existing.previousBilledBalance ?: 0.0
+        val currentDue = LocalDate.ofEpochDay(existing.nextDueEpochDay)
+        val recordedPrevDue = existing.previousDueEpochDay?.let { LocalDate.ofEpochDay(it) }
+        if (!BillingCycleCalculator.canStepBillUnpaid(currentDue, existing.dueDay, recordedPrevDue)) {
+            return null
+        }
+        val targetDue = if (recordedPrevDue != null && recordedPrevDue.isBefore(currentDue)) {
+            recordedPrevDue
+        } else {
+            BillingCycleCalculator.previousCycleDate(currentDue, existing.dueDay)
+        }
+        val targetBilled = existing.previousBilledBalance ?: existing.billedBalance
         cardDao.revertBillToUnpaid(
             cardId = cardId,
-            restoredDueEpochDay = prevDue,
-            restoredBilledBalance = prevBilled
+            restoredDueEpochDay = targetDue.toEpochDay(),
+            restoredBilledBalance = targetBilled
         )
         historyDao.deleteLatestForRef(PaymentItemType.BILL.name, cardId)
         return cardDao.getCardById(cardId)?.toDomain()

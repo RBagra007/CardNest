@@ -26,12 +26,19 @@ A privacy-first, offline-only Android app built with **Kotlin, Jetpack Compose, 
 10. **Quick Settings Tile & App Shortcuts:** Android Quick Settings tile (`CardNestTileService`) + long-press icon shortcuts (**Add Card**, **Scan Card**, **Upcoming Bills**).
 11. **Auto Scheduled Encrypted Local Backup:** Weekly/Monthly offline `.cardnest` backup written to your chosen SAF folder.
 
-## Releases (Optimized APKs — v3.0.0)
+## What's New in v3.1.0
+1. **Redesigned Premium App Icon:** Glassmorphic credit card + gold chip + padlock inside an emerald-cyan gradient shield on deep midnight navy (`#0C1222`).
+2. **Multi-Step `← Unpaid` with Minimum Due-Date Floor:** Step card bills backward month-by-month repeatedly on both **Home Dashboard** and **Card Details** — automatically stopping at the current upcoming due date so it never goes unpaid before the active cycle.
+3. **Smart Auto-Calculate for Loans & Card EMIs:** Native Android `DatePickerDialog` for 1st EMI / Start Date + Total Amount + Monthly EMI auto-calculates Tenure, EMIs Paid Till Today, Remaining EMIs, Next Due Date, Last EMI Date, Remaining Balance, Total Payable & Interest!
+4. **Simplified Home Dashboard:** Clean 2-icon top bar (`Lock` & `Settings`) + tidy **2×2 Quick Tools Grid** (`Loans`, `Subscriptions`, `Banks`, `ROI & Forex`).
+5. **Clear Helper Hints on Every Input:** Descriptive `placeholder` + `supportingText` across Card, Loan, EMI, Bill Reset, Subscription, and Forex forms.
+
+## Releases (Optimized APKs — v3.1.0)
 | File | Size | Target Devices | SHA-256 |
 | --- | --- | --- | --- |
-| [`CardNest-v8-arm64.apk`](https://github.com/RBagra007/CardNest/raw/downloads/CardNest-v8-arm64.apk) | 12 MB | Modern 64-bit Android (`arm64-v8a`) | `0c2fdc3869c4bb80400a25428cd6398b2fb66ff9480bca287e86b5efd5c6c99e` |
-| [`CardNest-v7-armeabi.apk`](https://github.com/RBagra007/CardNest/raw/downloads/CardNest-v7-armeabi.apk) | 9.9 MB | Older 32-bit Android (`armeabi-v7a`) | `fb57cf53559e198fb3ae8ab7743e86118683f7f8472b36ace1caa9e83446f574` |
-| [`CardNest-universal.apk`](https://github.com/RBagra007/CardNest/raw/downloads/CardNest-universal.apk) | 31 MB | All devices | `9a9bb756b0b2bedb8edb3dd41a4e71a3683d2679e4db164080d1b34dd63d54a7` |
+| [`CardNest-v8-arm64.apk`](https://github.com/RBagra007/CardNest/raw/downloads/CardNest-v8-arm64.apk) | 12 MB | Modern 64-bit Android (`arm64-v8a`) | `a33b00149bdb5ca3831019d4ed4ef73dbfea55ebb5b866ea2f9efa14b9bff8a0` |
+| [`CardNest-v7-armeabi.apk`](https://github.com/RBagra007/CardNest/raw/downloads/CardNest-v7-armeabi.apk) | 10 MB | Older 32-bit Android (`armeabi-v7a`) | `8342e7726bd58aad453fb9e0b8e890569aac39f41dbfa585459d989d066e63bb` |
+| [`CardNest-universal.apk`](https://github.com/RBagra007/CardNest/raw/downloads/CardNest-universal.apk) | 31 MB | All devices | `4b123b507d61f72f7b4413d4a3506fa38edaca3ee7ded8a335af84cac8ce703e` |
 
 ## Developer
 - **App developed by:** Raman Mehta

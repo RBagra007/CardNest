@@ -105,6 +105,34 @@ object BillingCycleCalculator {
     }
 
     /**
+     * Steps the tracked bill due date back by one billing month.
+     */
+    fun previousCycleDate(currentDueDate: LocalDate, dueDay: Int): LocalDate {
+        val prevMonth = YearMonth.from(currentDueDate).minusMonths(1)
+        return safeDateInMonth(prevMonth, dueDay)
+    }
+
+    /**
+     * Returns true when a bill can safely step backward by one billing cycle without
+     * going earlier than the minimum active upcoming due date (today or later).
+     *
+     * If [previousDueDate] was recorded on the immediately preceding "Mark Paid" tap,
+     * one undo step back to that exact date is also permitted.
+     */
+    fun canStepBillUnpaid(
+        currentDueDate: LocalDate,
+        dueDay: Int,
+        previousDueDate: LocalDate? = null,
+        today: LocalDate = LocalDate.now()
+    ): Boolean {
+        if (previousDueDate != null && previousDueDate.isBefore(currentDueDate)) {
+            return true
+        }
+        val steppedBack = previousCycleDate(currentDueDate, dueDay)
+        return !steppedBack.isBefore(today)
+    }
+
+    /**
      * Computes the last valid calendar day of the card's expiry month (MM/YY).
      */
     fun cardExpiryDate(expiryMonth: Int, expiryYear: Int): LocalDate {

@@ -153,7 +153,12 @@ data class CreditCard(
             return (totalOutstanding - targetBalance).coerceAtLeast(0.0)
         }
 
-    val canRevertToUnpaid: Boolean get() = previousDueDate != null
+    val canRevertToUnpaid: Boolean
+        get() = BillingCycleCalculator.canStepBillUnpaid(
+            currentDueDate = nextDueDate,
+            dueDay = dueDay,
+            previousDueDate = previousDueDate
+        )
 
     val hasCvv: Boolean get() = cvv.isNotBlank()
 

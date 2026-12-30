@@ -306,14 +306,18 @@ private fun AddEditSubscriptionDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Service Name (e.g. Netflix)") },
+                    label = { Text("Service Name *") },
+                    placeholder = { Text("e.g. Netflix, Spotify, Google One") },
+                    supportingText = { Text("Name of the app or recurring service") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Amount (₹)") },
+                    label = { Text("Amount (₹) *") },
+                    placeholder = { Text("e.g. 649") },
+                    supportingText = { Text("Exact charge per billing cycle") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -335,6 +339,8 @@ private fun AddEditSubscriptionDialog(
                     value = renewalDateText,
                     onValueChange = { renewalDateText = it },
                     label = { Text("Next Renewal Date (YYYY-MM-DD)") },
+                    placeholder = { Text("e.g. 2027-01-15") },
+                    supportingText = { Text("You get reminded 3d, 1d & on renewal day") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

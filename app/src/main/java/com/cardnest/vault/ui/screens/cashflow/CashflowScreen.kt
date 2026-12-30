@@ -518,6 +518,8 @@ private fun RoiAndForexTab(
                         value = forexAmountText,
                         onValueChange = { forexAmountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("International Spend Amount (₹)") },
+                        placeholder = { Text("e.g. 50000") },
+                        supportingText = { Text("Enter foreign trip/online spend in ₹ to compare forex + 18% GST") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
